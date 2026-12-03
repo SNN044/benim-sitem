@@ -13,10 +13,26 @@ type Profile = {
   role: "admin" | "resident";
   is_approved: boolean;
   is_owner: boolean;
-  dues_status: "paid" | "pending";
-  dues_amount: number;
-  payment_date: string | null;
 };
+
+type MonthlyDue = {
+  id?: number;
+  user_id: string;
+  apartment_no: number;
+  period: string;
+  amount: number;
+  status: "paid" | "pending" | "review";
+  payment_date: string | null;
+  receipt_url: string | null;
+};
+
+const PERIODS = [
+  { value: "2026-10", label: "Ekim 2026" },
+  { value: "2026-11", label: "Kasım 2026" },
+  { value: "2026-12", label: "Aralık 2026" },
+  { value: "2027-01", label: "Ocak 2027" },
+  { value: "2027-02", label: "Şubat 2027" },
+];
 
 export default function CinarApartmaniPortal() {
   const [loading, setLoading] = useState(true);
@@ -32,7 +48,9 @@ export default function CinarApartmaniPortal() {
   const [authLoading, setAuthLoading] = useState(false);
 
   const [activeTab, setActiveTab] = useState("dashboard");
+  const [selectedPeriod, setSelectedPeriod] = useState("2026-12");
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [monthlyDues, setMonthlyDues] = useState<MonthlyDue[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
   const [issues, setIssues] = useState<any[]>([]);
   const [announcements, setAnnouncements] = useState<any[]>([]);
@@ -40,6 +58,7 @@ export default function CinarApartmaniPortal() {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [activeModal, setActiveModal] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: string } | null>(null);
 
   const [expTitle, setExpTitle] = useState("");
@@ -50,7 +69,6 @@ export default function CinarApartmaniPortal() {
   const [ancTitle, setAncTitle] = useState("");
   const [ancCategory, setAncCategory] = useState("Önemli Duyuru");
   const [ancContent, setAncContent] = useState("");
-
   const showToast = (msg: string, type = "info") => {
     setToast({ msg, type });
     setTimeout(() => setToast(null), 4000);
@@ -81,14 +99,16 @@ export default function CinarApartmaniPortal() {
   }
 
   async function fetchAllData() {
-    const [profRes, expRes, issRes, ancRes] = await Promise.all([
+    const [profRes, duesRes, expRes, issRes, ancRes] = await Promise.all([
       supabase.from("profiles").select("*").order("apartment_no", { ascending: true }),
+      supabase.from("monthly_dues").select("*"),
       supabase.from("expenses").select("*").order("id", { ascending: false }),
       supabase.from("issues").select("*").order("id", { ascending: false }),
       supabase.from("announcements").select("*").order("id", { ascending: false }),
     ]);
 
     if (profRes.data) setProfiles(profRes.data);
+    if (duesRes.data) setMonthlyDues(duesRes.data);
     if (expRes.data) setExpenses(expRes.data);
     if (issRes.data) setIssues(issRes.data);
     if (ancRes.data) setAnnouncements(ancRes.data);
@@ -118,11 +138,7 @@ export default function CinarApartmaniPortal() {
         email,
         password,
         options: {
-          data: {
-            full_name: fullName,
-            phone: phone,
-            apartment_no: aptNum,
-          },
+          data: { full_name: fullName, phone: phone, apartment_no: aptNum },
         },
       });
 
@@ -137,7 +153,6 @@ export default function CinarApartmaniPortal() {
             user: { full_name: fullName, email, phone, apartment_no: aptNum },
           }),
         });
-
         setSessionUser(data.user);
         await fetchUserProfile(data.user.id);
         showToast("Kaydınız alındı! Yönetici onayı bekleniyor.", "success");
@@ -145,7 +160,6 @@ export default function CinarApartmaniPortal() {
     }
     setAuthLoading(false);
   }
-
   async function handleLogout() {
     await supabase.auth.signOut();
     setSessionUser(null);
@@ -160,7 +174,7 @@ export default function CinarApartmaniPortal() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: "USER_APPROVED", user }),
       });
-      showToast(`Daire ${user.apartment_no} (${user.full_name}) onaylandı ve bilgi maili gönderildi.`, "success");
+      showToast(`Daire ${user.apartment_no} onaylandı ve mail gönderildi.`, "success");
       fetchAllData();
     }
   }
@@ -173,27 +187,57 @@ export default function CinarApartmaniPortal() {
     }
   }
 
-  async function markAsPaid(aptId: string, aptNo: number) {
-    const today = new Date().toLocaleDateString("tr-TR");
-    const { error } = await supabase
-      .from("profiles")
-      .update({ dues_status: "paid", payment_date: today })
-      .eq("id", aptId);
+  async function toggleAdminRole(user: Profile) {
+    const newRole = user.role === "admin" ? "resident" : "admin";
+    const { error } = await supabase.from("profiles").update({ role: newRole }).eq("id", user.id);
     if (!error) {
-      showToast(`Daire ${aptNo} aidatı ödendi olarak işaretlendi!`, "success");
+      showToast(`${user.full_name} yetkisi güncellendi: ${newRole === "admin" ? "Yönetici" : "Sakin"}`, "success");
       fetchAllData();
     }
+  }
+
+  async function markPeriodAsPaid(apt: Profile, period: string) {
+    const today = new Date().toLocaleDateString("tr-TR");
+    const { error } = await supabase.from("monthly_dues").upsert(
+      { user_id: apt.id, apartment_no: apt.apartment_no, period, amount: 1500, status: "paid", payment_date: today },
+      { onConflict: "user_id,period" }
+    );
+    if (!error) {
+      showToast(`Daire ${apt.apartment_no} (${period}) aidatı ödendi yapıldı!`, "success");
+      fetchAllData();
+    }
+  }
+
+  async function handleReceiptUpload(e: React.ChangeEvent<HTMLInputElement>, period: string) {
+    if (!e.target.files || e.target.files.length === 0 || !currentUser) return;
+    const file = e.target.files[0];
+    setUploading(true);
+    const fileExt = file.name.split(".").pop();
+    const fileName = `${currentUser.id}_${period}_${Date.now()}.${fileExt}`;
+
+    const { error: uploadError } = await supabase.storage.from("dekontlar").upload(fileName, file);
+    if (uploadError) {
+      showToast("Dekont yükleme hatası: " + uploadError.message, "warning");
+      setUploading(false);
+      return;
+    }
+
+    const { data: urlData } = supabase.storage.from("dekontlar").getPublicUrl(fileName);
+    const { error: dbError } = await supabase.from("monthly_dues").upsert(
+      { user_id: currentUser.id, apartment_no: currentUser.apartment_no, period, amount: 1500, status: "review", receipt_url: urlData.publicUrl },
+      { onConflict: "user_id,period" }
+    );
+    if (!dbError) {
+      showToast("Dekontunuz yüklendi! Yönetici onayı bekleniyor.", "success");
+      fetchAllData();
+    }
+    setUploading(false);
   }
 
   async function handleAddExpense(e: React.FormEvent) {
     e.preventDefault();
     const { error } = await supabase.from("expenses").insert([
-      {
-        title: expTitle,
-        category: expCategory,
-        amount: parseFloat(expAmount),
-        expense_date: new Date().toLocaleDateString("tr-TR"),
-      },
+      { title: expTitle, category: expCategory, amount: parseFloat(expAmount), expense_date: new Date().toLocaleDateString("tr-TR") },
     ]);
     if (!error) {
       showToast("Gider kasaya işlendi.", "success");
@@ -208,15 +252,7 @@ export default function CinarApartmaniPortal() {
     e.preventDefault();
     if (!currentUser) return;
     const { error } = await supabase.from("issues").insert([
-      {
-        user_id: currentUser.id,
-        apartment_no: currentUser.apartment_no,
-        user_name: currentUser.full_name,
-        subject: issueSubject,
-        description: issueDesc,
-        status: "open",
-        issue_date: new Date().toLocaleDateString("tr-TR"),
-      },
+      { user_id: currentUser.id, apartment_no: currentUser.apartment_no, user_name: currentUser.full_name, subject: issueSubject, description: issueDesc, status: "open", issue_date: new Date().toLocaleDateString("tr-TR") },
     ]);
     if (!error) {
       showToast("Arıza talebiniz yönetime iletildi!", "success");
@@ -238,12 +274,7 @@ export default function CinarApartmaniPortal() {
   async function handleAddAnnouncement(e: React.FormEvent) {
     e.preventDefault();
     const { error } = await supabase.from("announcements").insert([
-      {
-        title: ancTitle,
-        category: ancCategory,
-        content: ancContent,
-        announcement_date: new Date().toLocaleDateString("tr-TR"),
-      },
+      { title: ancTitle, category: ancCategory, content: ancContent, announcement_date: new Date().toLocaleDateString("tr-TR") },
     ]);
     if (!error) {
       showToast("Duyuru yayınlandı!", "success");
@@ -284,18 +315,10 @@ export default function CinarApartmaniPortal() {
 
           <div className="p-6">
             <div className="flex bg-slate-100 p-1 rounded-xl mb-5">
-              <button
-                type="button"
-                onClick={() => setAuthMode("login")}
-                className={`flex-1 py-2 text-xs font-bold rounded-lg transition ${authMode === "login" ? "bg-white text-sky-700 shadow-sm" : "text-slate-500"}`}
-              >
+              <button type="button" onClick={() => setAuthMode("login")} className={`flex-1 py-2 text-xs font-bold rounded-lg transition ${authMode === "login" ? "bg-white text-sky-700 shadow-sm" : "text-slate-500"}`}>
                 Giriş Yap
               </button>
-              <button
-                type="button"
-                onClick={() => setAuthMode("register")}
-                className={`flex-1 py-2 text-xs font-bold rounded-lg transition ${authMode === "register" ? "bg-white text-sky-700 shadow-sm" : "text-slate-500"}`}
-              >
+              <button type="button" onClick={() => setAuthMode("register")} className={`flex-1 py-2 text-xs font-bold rounded-lg transition ${authMode === "register" ? "bg-white text-sky-700 shadow-sm" : "text-slate-500"}`}>
                 Kayıt Ol
               </button>
             </div>
@@ -339,7 +362,6 @@ export default function CinarApartmaniPortal() {
       </div>
     );
   }
-
   if (!currentUser.is_approved) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
@@ -361,19 +383,29 @@ export default function CinarApartmaniPortal() {
       </div>
     );
   }
+
   const isAdmin = currentUser.role === "admin";
   const approvedProfiles = profiles.filter((p) => p.is_approved);
   const pendingApprovals = profiles.filter((p) => !p.is_approved);
-  const paidCount = approvedProfiles.filter((p) => p.dues_status === "paid").length;
+
+  const periodDues = monthlyDues.filter((d) => d.period === selectedPeriod);
+  const paidCount = periodDues.filter((d) => d.status === "paid").length;
   const aidatPercentage = Math.round((paidCount / 28) * 100);
   const openIssuesCount = issues.filter((i) => i.status !== "resolved").length;
-  const totalIncome = paidCount * 1500;
+
+  const allPaidDuesCount = monthlyDues.filter((d) => d.status === "paid").length;
+  const totalIncome = allPaidDuesCount * 1500;
   const totalExpense = expenses.reduce((acc, cur) => acc + Number(cur.amount), 0);
   const kasaBakiye = totalIncome - totalExpense;
 
+  const myPeriodDue = periodDues.find((d) => d.user_id === currentUser.id);
+  const myStatus = myPeriodDue?.status || "pending";
+
   const filteredApartments = approvedProfiles.filter((apt) => {
+    const dueRecord = periodDues.find((d) => d.user_id === apt.id);
+    const aptStatus = dueRecord?.status || "pending";
     const matchesSearch = apt.apartment_no.toString().includes(searchTerm) || apt.full_name.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter === "all" || apt.dues_status === statusFilter;
+    const matchesStatus = statusFilter === "all" || aptStatus === statusFilter;
     return matchesSearch && matchesStatus;
   });
 
@@ -406,26 +438,16 @@ export default function CinarApartmaniPortal() {
                 { id: "issues", icon: "fa-screwdriver-wrench", label: "Arıza & Talep", badge: openIssuesCount },
                 { id: "announcements", icon: "fa-bullhorn", label: "Duyurular" },
               ].map((tab) => (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`px-3 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 ${
-                    activeTab === tab.id ? "text-sky-600 bg-sky-50" : "text-slate-600 hover:text-sky-600 hover:bg-slate-50"
-                  }`}
-                >
+                <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`px-3 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 ${activeTab === tab.id ? "text-sky-600 bg-sky-50" : "text-slate-600 hover:text-sky-600 hover:bg-slate-50"}`}>
                   <i className={`fa-solid ${tab.icon}`}></i> {tab.label}
-                  {tab.badge ? (
-                    <span className="bg-amber-100 text-amber-800 text-xs px-2 py-0.5 rounded-full font-bold">{tab.badge}</span>
-                  ) : null}
+                  {tab.badge ? <span className="bg-amber-100 text-amber-800 text-xs px-2 py-0.5 rounded-full font-bold">{tab.badge}</span> : null}
                 </button>
               ))}
             </div>
 
             <div className="flex items-center space-x-3">
               <div className="text-right hidden sm:block">
-                <div className="text-xs font-bold text-slate-800">
-                  {currentUser.full_name} ({isAdmin ? "Yönetici" : `Daire ${currentUser.apartment_no}`})
-                </div>
+                <div className="text-xs font-bold text-slate-800">{currentUser.full_name} ({isAdmin ? "Yönetici" : `Daire ${currentUser.apartment_no}`})</div>
                 <div className="text-[11px] text-slate-500">{isAdmin ? "Tam Yetkili Yönetim" : `Kat ${currentUser.floor}`}</div>
               </div>
               <button onClick={handleLogout} title="Çıkış Yap" className="w-9 h-9 rounded-full bg-slate-100 hover:bg-rose-100 hover:text-rose-600 border border-slate-200 flex items-center justify-center text-slate-600 text-sm transition">
@@ -435,8 +457,19 @@ export default function CinarApartmaniPortal() {
           </div>
         </div>
       </nav>
-
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 pb-24 md:pb-8">
+        <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <i className="fa-solid fa-calendar-days text-sky-600"></i>
+            <span className="text-xs font-bold text-slate-700">İncelenen Aidat Dönemi:</span>
+          </div>
+          <select value={selectedPeriod} onChange={(e) => setSelectedPeriod(e.target.value)} className="bg-sky-50 border border-sky-200 text-sky-900 text-xs font-bold rounded-xl px-4 py-2 outline-none">
+            {PERIODS.map((p) => (
+              <option key={p.value} value={p.value}>{p.label}</option>
+            ))}
+          </select>
+        </div>
+
         {activeTab === "dashboard" && (
           <div className="space-y-6">
             {isAdmin && pendingApprovals.length > 0 && (
@@ -455,6 +488,7 @@ export default function CinarApartmaniPortal() {
                 </button>
               </div>
             )}
+
             {!isAdmin && (
               <div className="bg-gradient-to-r from-sky-700 via-sky-600 to-sky-500 rounded-2xl p-6 text-white shadow-xl">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -463,28 +497,37 @@ export default function CinarApartmaniPortal() {
                       Daire {currentUser.apartment_no} - Kat {currentUser.floor}
                     </span>
                     <h2 className="text-xl sm:text-2xl font-bold">Hoş Geldiniz, {currentUser.full_name}</h2>
-                    <p className="text-sky-100 text-xs sm:text-sm">Çınar Apartmanı Güncel Aidat Durumunuz:</p>
+                    <p className="text-sky-100 text-xs sm:text-sm">
+                      Seçili Dönem ({PERIODS.find((p) => p.value === selectedPeriod)?.label}) Aidat Durumunuz:
+                    </p>
                   </div>
-                  <div className="bg-white/10 backdrop-blur-md border border-white/20 rounded-xl p-4">
+                  <div className="bg-white/10 backdrop-blur-md border border-white/20 rounded-xl p-4 space-y-2">
                     <div className="text-xs text-sky-100">Aylık Aidat Tutarı</div>
                     <div className="text-2xl font-black text-white">
                       ₺1.500,00{" "}
-                      <span className={`text-xs font-normal ${currentUser.dues_status === "paid" ? "text-emerald-200" : "text-rose-200"}`}>
-                        ({currentUser.dues_status === "paid" ? "Ödendi" : "Ödenmedi"})
+                      <span className={`text-xs font-normal ${myStatus === "paid" ? "text-emerald-200" : myStatus === "review" ? "text-amber-200" : "text-rose-200"}`}>
+                        ({myStatus === "paid" ? "Ödendi" : myStatus === "review" ? "Dekont İnceleniyor" : "Ödenmedi"})
                       </span>
                     </div>
+
+                    {myStatus !== "paid" && (
+                      <label className="inline-flex items-center gap-2 bg-white text-sky-700 hover:bg-sky-50 px-3 py-2 rounded-lg text-xs font-bold cursor-pointer transition shadow-sm">
+                        <i className="fa-solid fa-upload"></i>
+                        <span>{uploading ? "Yükleniyor..." : myStatus === "review" ? "Yeni Dekont Yükle" : "Dekont Yükle (Fotoğraf/PDF)"}</span>
+                        <input type="file" accept="image/*,.pdf" disabled={uploading} onChange={(e) => handleReceiptUpload(e, selectedPeriod)} className="hidden" />
+                      </label>
+                    )}
                   </div>
                 </div>
               </div>
             )}
-
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-xs font-semibold text-slate-500 uppercase">Kasa Bakiyesi</p>
+                    <p className="text-xs font-semibold text-slate-500 uppercase">Genel Kasa Bakiyesi</p>
                     <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">₺{kasaBakiye.toLocaleString("tr-TR")}</h3>
-                    <p className="text-xs text-emerald-600 font-medium mt-1">+₺{totalIncome.toLocaleString("tr-TR")} Tahsilat</p>
+                    <p className="text-xs text-emerald-600 font-medium mt-1">+₺{totalIncome.toLocaleString("tr-TR")} Toplam Tahsilat</p>
                   </div>
                   <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl">
                     <i className="fa-solid fa-vault"></i>
@@ -495,7 +538,7 @@ export default function CinarApartmaniPortal() {
               <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-xs font-semibold text-slate-500 uppercase">Aidat Tahsilatı</p>
+                    <p className="text-xs font-semibold text-slate-500 uppercase">Dönem Tahsilatı</p>
                     <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">%{aidatPercentage}</h3>
                     <p className="text-xs text-slate-600 font-medium mt-1">
                       <span className="font-bold text-slate-800">{paidCount} / 28</span> Daire Ödedi
@@ -606,12 +649,8 @@ export default function CinarApartmaniPortal() {
                         <p className="text-xs text-slate-600">{u.phone} • {u.email}</p>
                       </div>
                       <div className="flex flex-col gap-1.5">
-                        <button onClick={() => approveUser(u)} className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold">
-                          Onayla
-                        </button>
-                        <button onClick={() => rejectUser(u)} className="bg-rose-100 hover:bg-rose-200 text-rose-700 px-3 py-1 rounded-lg text-[11px] font-bold">
-                          Reddet
-                        </button>
+                        <button onClick={() => approveUser(u)} className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold">Onayla</button>
+                        <button onClick={() => rejectUser(u)} className="bg-rose-100 hover:bg-rose-200 text-rose-700 px-3 py-1 rounded-lg text-[11px] font-bold">Reddet</button>
                       </div>
                     </div>
                   ))}
@@ -622,19 +661,14 @@ export default function CinarApartmaniPortal() {
             <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row gap-3 items-center justify-between">
               <div>
                 <h2 className="text-lg font-bold text-slate-900">Çınar Apartmanı - 28 Bağımsız Bölüm</h2>
-                <p className="text-xs text-slate-500">Aylık Aidat: ₺1.500,00</p>
+                <p className="text-xs text-slate-500">Seçili Dönem: {PERIODS.find((p) => p.value === selectedPeriod)?.label} • Aidat: ₺1.500,00</p>
               </div>
               <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Daire No veya İsim Ara..."
-                  className="pl-3 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none"
-                />
+                <input type="text" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Daire No veya İsim Ara..." className="pl-3 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none" />
                 <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="bg-slate-50 border border-slate-200 text-xs rounded-xl px-3 py-2 font-medium">
                   <option value="all">Tüm Durumlar</option>
                   <option value="paid">🟢 Ödendi</option>
+                  <option value="review">🟡 Dekont İnceleniyor</option>
                   <option value="pending">🔴 Borçlu</option>
                 </select>
               </div>
@@ -642,40 +676,61 @@ export default function CinarApartmaniPortal() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
               {filteredApartments.map((apt) => {
-                const isPaid = apt.dues_status === "paid";
+                const dueRecord = periodDues.find((d) => d.user_id === apt.id);
+                const aptStatus = dueRecord?.status || "pending";
+                const isPaid = aptStatus === "paid";
+                const isReview = aptStatus === "review";
+
                 return (
-                  <div key={apt.id} className={`bg-white rounded-2xl border p-4 shadow-sm flex flex-col justify-between ${isPaid ? "border-emerald-200 bg-emerald-50/20" : "border-rose-200 bg-rose-50/20"}`}>
+                  <div key={apt.id} className={`bg-white rounded-2xl border p-4 shadow-sm flex flex-col justify-between ${isPaid ? "border-emerald-200 bg-emerald-50/20" : isReview ? "border-amber-300 bg-amber-50/20" : "border-rose-200 bg-rose-50/20"}`}>
                     <div>
                       <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                         <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">Daire {apt.apartment_no}</span>
-                        <span className="text-[10px] font-semibold text-slate-400">Kat {apt.floor}</span>
+                        <div className="flex items-center gap-1">
+                          {apt.role === "admin" && <span className="text-[10px] font-bold bg-sky-100 text-sky-800 px-1.5 py-0.5 rounded">Yönetici</span>}
+                          <span className="text-[10px] font-semibold text-slate-400">Kat {apt.floor}</span>
+                        </div>
                       </div>
                       <div className="mt-3">
                         <h4 className="font-bold text-slate-800 text-sm truncate">{apt.full_name}</h4>
                         <p className="text-[11px] text-slate-500">{apt.phone}</p>
                       </div>
                       <div className="mt-3 pt-2 border-t border-dashed border-slate-200 flex items-center justify-between">
-                        <span className="text-xs text-slate-500">Aylık Aidat:</span>
-                        <span className={`text-xs font-black ${isPaid ? "text-emerald-600" : "text-rose-600"}`}>₺1.500,00</span>
+                        <span className="text-xs text-slate-500">Aidat:</span>
+                        <span className={`text-xs font-black ${isPaid ? "text-emerald-600" : isReview ? "text-amber-600" : "text-rose-600"}`}>₺1.500,00</span>
                       </div>
                     </div>
 
-                    <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-1">
-                      {isPaid ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-lg w-full justify-center">
-                          <i className="fa-solid fa-circle-check"></i> Ödendi ({apt.payment_date})
-                        </span>
-                      ) : (
-                        <>
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-100 px-2 py-1 rounded-lg">
-                            <i className="fa-solid fa-circle-xmark"></i> Borçlu
+                    <div className="mt-4 pt-3 border-t border-slate-100 space-y-2">
+                      <div className="flex items-center justify-between gap-1">
+                        {isPaid ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-lg w-full justify-center">
+                            <i className="fa-solid fa-circle-check"></i> Ödendi ({dueRecord?.payment_date})
                           </span>
-                          {isAdmin && (
-                            <button onClick={() => markAsPaid(apt.id, apt.apartment_no)} className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg">
-                              Ödendi Yap
-                            </button>
-                          )}
-                        </>
+                        ) : (
+                          <>
+                            <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-lg ${isReview ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-700"}`}>
+                              {isReview ? "🟡 Dekont Var" : "🔴 Borçlu"}
+                            </span>
+                            {isAdmin && (
+                              <button onClick={() => markPeriodAsPaid(apt, selectedPeriod)} className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg">
+                                Ödendi Yap
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+
+                      {dueRecord?.receipt_url && (isAdmin || apt.id === currentUser.id) && (
+                        <a href={dueRecord.receipt_url} target="_blank" rel="noreferrer" className="block text-center text-[11px] font-bold text-sky-700 bg-sky-50 hover:bg-sky-100 py-1 rounded-lg border border-sky-200">
+                          <i className="fa-solid fa-file-invoice mr-1"></i> Dekontu Görüntüle
+                        </a>
+                      )}
+
+                      {isAdmin && apt.id !== currentUser.id && (
+                        <button onClick={() => toggleAdminRole(apt)} className="w-full text-[10px] font-semibold text-slate-500 hover:text-sky-700 bg-slate-50 hover:bg-sky-50 py-1 rounded-lg border border-slate-200 transition">
+                          {apt.role === "admin" ? "Yönetici Yetkisini Al" : "Yönetici Yap / Devret"}
+                        </button>
                       )}
                     </div>
                   </div>
@@ -692,9 +747,7 @@ export default function CinarApartmaniPortal() {
                 <p className="text-xs text-slate-500">Toplam Harcama: ₺{totalExpense.toLocaleString("tr-TR")}</p>
               </div>
               {isAdmin && (
-                <button onClick={() => setActiveModal("expense")} className="bg-sky-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold">
-                  + Yeni Gider Ekle
-                </button>
+                <button onClick={() => setActiveModal("expense")} className="bg-sky-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold">+ Yeni Gider Ekle</button>
               )}
             </div>
 
@@ -720,9 +773,7 @@ export default function CinarApartmaniPortal() {
                 <h2 className="text-lg font-bold text-slate-900">Arıza, Şikayet ve Talepler</h2>
                 <p className="text-xs text-slate-500">Sadece kendi açtığınız talepleri düzenleyebilir veya yeni talep oluşturabilirsiniz.</p>
               </div>
-              <button onClick={() => setActiveModal("issue")} className="bg-amber-500 text-white px-4 py-2.5 rounded-xl text-xs font-bold">
-                + Arıza Bildir
-              </button>
+              <button onClick={() => setActiveModal("issue")} className="bg-amber-500 text-white px-4 py-2.5 rounded-xl text-xs font-bold">+ Arıza Bildir</button>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -736,11 +787,7 @@ export default function CinarApartmaniPortal() {
                   <p className="text-xs text-slate-600">{iss.description}</p>
                   {(isAdmin || iss.user_id === currentUser.id) && (
                     <div className="pt-2 border-t border-slate-100 flex justify-end">
-                      <select
-                        value={iss.status}
-                        onChange={(e) => updateIssueStatus(iss.id, e.target.value)}
-                        className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-slate-50 font-bold"
-                      >
+                      <select value={iss.status} onChange={(e) => updateIssueStatus(iss.id, e.target.value)} className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-slate-50 font-bold">
                         <option value="open">🟡 İnceleniyor</option>
                         <option value="in_progress">🔵 Yapılıyor</option>
                         <option value="resolved">🟢 Çözüldü</option>
@@ -761,9 +808,7 @@ export default function CinarApartmaniPortal() {
                 <p className="text-xs text-slate-500">Yönetim tarafından yayınlanan duyuru ve kararlar.</p>
               </div>
               {isAdmin && (
-                <button onClick={() => setActiveModal("announcement")} className="bg-purple-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold">
-                  + Yeni Duyuru
-                </button>
+                <button onClick={() => setActiveModal("announcement")} className="bg-purple-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold">+ Yeni Duyuru</button>
               )}
             </div>
 
@@ -791,11 +836,7 @@ export default function CinarApartmaniPortal() {
             { id: "issues", icon: "fa-screwdriver-wrench", label: "Arızalar" },
             { id: "announcements", icon: "fa-bullhorn", label: "Duyuru" },
           ].map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex flex-col items-center justify-center ${activeTab === tab.id ? "text-sky-600" : "text-slate-500"}`}
-            >
+            <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`flex flex-col items-center justify-center ${activeTab === tab.id ? "text-sky-600" : "text-slate-500"}`}>
               <i className={`fa-solid ${tab.icon} text-lg`}></i>
               <span className="text-[10px] font-medium mt-1">{tab.label}</span>
             </button>
