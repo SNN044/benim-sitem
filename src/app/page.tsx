@@ -253,7 +253,6 @@ export default function CinarApartmaniPortal() {
       fetchAllData();
     }
   }
-
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-100">
@@ -292,451 +291,568 @@ export default function CinarApartmaniPortal() {
               >
                 Giriş Yap
               </button>
-
-<button
-type="button"
-onClick={() => setAuthMode("register")}
-className={flex-1 py-2 text-xs font-bold rounded-lg transition ${authMode === "register" ? "bg-white text-sky-700 shadow-sm" : "text-slate-500"}}
->
-Kayıt Ol
-
-{authMode === "register" && (
-<>
-İsim Soyisim
-<input type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Örn: Ahmet Yılmaz" className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:ring-2 focus:ring-sky-500 outline-none" />
-
-
-Daire No (1-28)
-<input type="number" min={1} max={28} required value={apartmentNo} onChange={(e) => setApartmentNo(e.target.value)} placeholder="Örn: 12" className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:ring-2 focus:ring-sky-500 outline-none" />
-
-Telefon Numarası
-<input type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="05XX XXX XX XX" className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:ring-2 focus:ring-sky-500 outline-none" />
-
-
-</>
-)}
-E-posta Adresi
-<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ornek@email.com" className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:ring-2 focus:ring-sky-500 outline-none" />
-Şifre
-<input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="En az 6 karakter" className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:ring-2 focus:ring-sky-500 outline-none" />
-{authLoading ? "İşlem yapılıyor..." : authMode === "login" ? "Portala Giriş Yap" : "Kayıt Başvurusu Gönder"}
-
-
-
-
-
-);
-}
-if (!currentUser.is_approved) {
-return (
-
-
-
-
-
-Yönetici Onayı Bekleniyor
-Merhaba {currentUser.full_name}, Çınar Apartmanı Daire {currentUser.apartment_no} için üyelik kaydınız alınmıştır. Güvenlik gereği yönetici onayından sonra portal içeriğine erişebilirsiniz.
-Kaydınız onaylandığında {currentUser.email} adresine bilgilendirme e-postası gönderilecektir.
-
-
-Çıkış Yap
-
-
-
-);
-}
-const isAdmin = currentUser.role === "admin";
-const approvedProfiles = profiles.filter((p) => p.is_approved);
-const pendingApprovals = profiles.filter((p) => !p.is_approved);
-const paidCount = approvedProfiles.filter((p) => p.dues_status === "paid").length;
-const aidatPercentage = Math.round((paidCount / 28) * 100);
-const openIssuesCount = issues.filter((i) => i.status !== "resolved").length;
-const totalIncome = paidCount * 1500;
-const totalExpense = expenses.reduce((acc, cur) => acc + Number(cur.amount), 0);
-const kasaBakiye = totalIncome - totalExpense;
-const filteredApartments = approvedProfiles.filter((apt) => {
-const matchesSearch = apt.apartment_no.toString().includes(searchTerm) || apt.full_name.toLowerCase().includes(searchTerm.toLowerCase());
-const matchesStatus = statusFilter === "all" || apt.dues_status === statusFilter;
-return matchesSearch && matchesStatus;
-});
-return (
-
-{toast && (
-<div className={fixed top-4 right-4 z-50 p-3.5 rounded-xl shadow-xl text-xs font-semibold text-white ${toast.type === "success" ? "bg-emerald-600" : toast.type === "warning" ? "bg-amber-600" : "bg-slate-900"}}>
-{toast.msg}
-
-)}
-
-
-
-Çınar Apartmanı
-28 Bağımsız Bölüm Yönetimi
-{[
-{ id: "dashboard", icon: "fa-chart-pie", label: "Ana Sayfa" },
-{ id: "apartments", icon: "fa-door-closed", label: "Daireler & Aidat", badge: isAdmin && pendingApprovals.length > 0 ? pendingApprovals.length : null },
-{ id: "finance", icon: "fa-wallet", label: "Finans & Kasa" },
-{ id: "issues", icon: "fa-screwdriver-wrench", label: "Arıza & Talep", badge: openIssuesCount },
-{ id: "announcements", icon: "fa-bullhorn", label: "Duyurular" },
-].map((tab) => (
-<button
-key={tab.id}
-onClick={() => setActiveTab(tab.id)}
-className={px-3 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 ${ activeTab === tab.id ? "text-sky-600 bg-sky-50" : "text-slate-600 hover:text-sky-600 hover:bg-slate-50" }}
->
-<i className={fa-solid ${tab.icon}}> {tab.label}
-{tab.badge ? (
-{tab.badge}
-) : null}
-
-))}
-{currentUser.full_name} ({isAdmin ? "Yönetici" : Daire ${currentUser.apartment_no}})
-
-{isAdmin ? "Tam Yetkili Yönetim" : Kat ${currentUser.floor}}
-
-
-
-
-
-
-
-{activeTab === "dashboard" && (
-
-{isAdmin && pendingApprovals.length > 0 && (
-
-
-
-
-
-
-{pendingApprovals.length} Yeni Üyelik Onayı Bekliyor
-Yeni kayıt olan daire sakinlerini onaylamak için Daireler sekmesine gidin.
-<button onClick={() => setActiveTab("apartments")} className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-xl text-xs font-bold">
-Onayları İncele
-
-
-)}
-{!isAdmin && (
-
-
-
-
-Daire {currentUser.apartment_no} - Kat {currentUser.floor}
-
-Hoş Geldiniz, {currentUser.full_name}
-Çınar Apartmanı Güncel Aidat Durumunuz:
-Aylık Aidat Tutarı
-
-₺1.500,00{" "}
-<span className={text-xs font-normal ${currentUser.dues_status === "paid" ? "text-emerald-200" : "text-rose-200"}}>
-({currentUser.dues_status === "paid" ? "Ödendi" : "Ödenmedi"})
-
-
-
-
-
-)}
-Kasa Bakiyesi
-₺{kasaBakiye.toLocaleString("tr-TR")}
-+₺{totalIncome.toLocaleString("tr-TR")} Tahsilat
-
-
-
-Aidat Tahsilatı
-%{aidatPercentage}
-Daire Ödedi
-
-
-
-
-<div className="bg-sky-500 h-full rounded-full" style={{ width: ${aidatPercentage}% }}>
-
-Açık Arızalar
-{openIssuesCount}
-Müdahale Bekliyor
-
-
-
-
-Hızlı İşlemler
-
-{isAdmin && (
-<>
-<button onClick={() => setActiveModal("expense")} className="bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
- + Gider / Fatura Ekle
-
-<button onClick={() => setActiveModal("announcement")} className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
- Duyuru Yayınla
-
-</>
-)}
-<button onClick={() => setActiveModal("issue")} className="bg-amber-500 hover:bg-amber-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
- Arıza Bildir
-
-
- Son Duyurular
-
-<button onClick={() => setActiveTab("announcements")} className="text-xs text-sky-600 font-bold">Tümünü Gör →
-
-
-{announcements.slice(0, 3).map((anc) => (
-
-
-{anc.category}
-{anc.announcement_date}
-
-{anc.title}
-
-))}
-{announcements.length === 0 && Henüz duyuru yayınlanmadı.}
-
- Son Arıza ve Talepler
-
-<button onClick={() => setActiveTab("issues")} className="text-xs text-sky-600 font-bold">Tümünü Gör →
-
-
-{issues.slice(0, 3).map((iss) => (
-
-
-{iss.subject}
-Daire {iss.apartment_no} • {iss.issue_date}
-
-<span className={text-[10px] font-bold px-2.5 py-0.5 rounded-full ${iss.status === "resolved" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}}>
-{iss.status === "resolved" ? "Çözüldü" : iss.status === "in_progress" ? "Yapılıyor" : "İnceleniyor"}
-
-
-))}
-{issues.length === 0 && Açık arıza kaydı bulunmuyor.}
-
-
-
-
-)}
-{activeTab === "apartments" && (
-
-{isAdmin && pendingApprovals.length > 0 && (
-
-
- Onay Bekleyen Yeni Kayıtlar ({pendingApprovals.length})
-
-
-{pendingApprovals.map((u) => (
-
-
-Daire {u.apartment_no}
-{u.full_name}
-{u.phone} • {u.email}
-<button onClick={() => approveUser(u)} className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold">
-Onayla
-
-<button onClick={() => rejectUser(u)} className="bg-rose-100 hover:bg-rose-200 text-rose-700 px-3 py-1 rounded-lg text-[11px] font-bold">
-Reddet
-
-
-
-))}
-
-
-)}
-Çınar Apartmanı - 28 Bağımsız Bölüm
-Aylık Aidat: ₺1.500,00
-<input
-type="text"
-value={searchTerm}
-onChange={(e) => setSearchTerm(e.target.value)}
-placeholder="Daire No veya İsim Ara..."
-className="pl-3 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none"
-/>
-<select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="bg-slate-50 border border-slate-200 text-xs rounded-xl px-3 py-2 font-medium">
-Tüm Durumlar
-🟢 Ödendi
-🔴 Borçlu
-
-
-{filteredApartments.map((apt) => {
-const isPaid = apt.dues_status === "paid";
-return (
-<div key={apt.id} className={bg-white rounded-2xl border p-4 shadow-sm flex flex-col justify-between ${isPaid ? "border-emerald-200 bg-emerald-50/20" : "border-rose-200 bg-rose-50/20"}}>
-
-
-Daire {apt.apartment_no}
-Kat {apt.floor}
-
-
-{apt.full_name}
-{apt.phone}
-Aylık Aidat:
-<span className={text-xs font-black ${isPaid ? "text-emerald-600" : "text-rose-600"}}>₺1.500,00
-
-{isPaid ? (
-
- Ödendi ({apt.payment_date})
-
-) : (
-<>
-
- Borçlu
-
-{isAdmin && (
-<button onClick={() => markAsPaid(apt.id, apt.apartment_no)} className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg">
-Ödendi Yap
-
-)}
-</>
-)}
-
-
-);
-})}
-
-
-)}
-{activeTab === "finance" && (
-
-
-
-Kasa Defteri ve Apartman Giderleri
-Toplam Harcama: ₺{totalExpense.toLocaleString("tr-TR")}
-{isAdmin && (
-<button onClick={() => setActiveModal("expense")} className="bg-sky-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold">
-+ Yeni Gider Ekle
-
-)}
-{expenses.map((exp) => (
-
-
-{exp.title}
-{exp.category} • {exp.expense_date}
-
--₺{Number(exp.amount).toLocaleString("tr-TR")}
-
-))}
-{expenses.length === 0 && Henüz gider kaydı eklenmemiş.}
-
-
-)}
-{activeTab === "issues" && (
-
-
-
-Arıza, Şikayet ve Talepler
-Sadece kendi açtığınız talepleri düzenleyebilir veya yeni talep oluşturabilirsiniz.
-<button onClick={() => setActiveModal("issue")} className="bg-amber-500 text-white px-4 py-2.5 rounded-xl text-xs font-bold">
-+ Arıza Bildir
-
-{issues.map((iss) => (
-
-
-Daire {iss.apartment_no} ({iss.user_name})
-{iss.status === "resolved" ? "🟢 Çözüldü" : iss.status === "in_progress" ? "🔵 Yapılıyor" : "🟡 İnceleniyor"}
-
-{iss.subject}
-{iss.description}
-{(isAdmin || iss.user_id === currentUser.id) && (
-
-<select
-value={iss.status}
-onChange={(e) => updateIssueStatus(iss.id, e.target.value)}
-className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-slate-50 font-bold"
->
-🟡 İnceleniyor
-🔵 Yapılıyor
-🟢 Çözüldü
-
-
-)}
-
-))}
-
-
-)}
-{activeTab === "announcements" && (
-
-
-
-Çınar Apartmanı Duyuruları
-Yönetim tarafından yayınlanan duyuru ve kararlar.
-{isAdmin && (
-<button onClick={() => setActiveModal("announcement")} className="bg-purple-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold">
-+ Yeni Duyuru
-
-)}
-{announcements.map((anc) => (
-
-
-{anc.category}
-{anc.announcement_date}
-
-{anc.title}
-{anc.content}
-))}
-
-
-)}
-{[
-{ id: "dashboard", icon: "fa-chart-pie", label: "Özet" },
-{ id: "apartments", icon: "fa-door-closed", label: "Daireler" },
-{ id: "finance", icon: "fa-wallet", label: "Finans" },
-{ id: "issues", icon: "fa-screwdriver-wrench", label: "Arızalar" },
-{ id: "announcements", icon: "fa-bullhorn", label: "Duyuru" },
-].map((tab) => (
-<button
-key={tab.id}
-onClick={() => setActiveTab(tab.id)}
-className={flex flex-col items-center justify-center ${activeTab === tab.id ? "text-sky-600" : "text-slate-500"}}
->
-<i className={fa-solid ${tab.icon} text-lg}>
-{tab.label}
-
-))}
-
-{activeModal && (
-
-{activeModal === "expense" && (
-
-Yeni Gider Ekle
-<input required value={expTitle} onChange={(e) => setExpTitle(e.target.value)} placeholder="Gider Başlığı" className="w-full border rounded-xl px-3 py-2 text-xs" />
-<select value={expCategory} onChange={(e) => setExpCategory(e.target.value)} className="w-full border rounded-xl px-3 py-2 text-xs">
-Tamirat & Bakım
-Elektrik & Su
-Temizlik
-Diğer
-
-<input required type="number" value={expAmount} onChange={(e) => setExpAmount(e.target.value)} placeholder="Tutar (TL)" className="w-full border rounded-xl px-3 py-2 text-xs" />
-
-<button type="button" onClick={() => setActiveModal(null)} className="px-4 py-2 text-xs font-bold text-slate-600">İptal
-Kaydet
-
-
-)}
-{activeModal === "issue" && (
-
-Arıza & Talep Bildir
-<input required value={issueSubject} onChange={(e) => setIssueSubject(e.target.value)} placeholder="Konu" className="w-full border rounded-xl px-3 py-2 text-xs" />
-<textarea required rows={3} value={issueDesc} onChange={(e) => setIssueDesc(e.target.value)} placeholder="Açıklama" className="w-full border rounded-xl px-3 py-2 text-xs" />
-
-<button type="button" onClick={() => setActiveModal(null)} className="px-4 py-2 text-xs font-bold text-slate-600">İptal
-Gönder
-
-
-)}
-{activeModal === "announcement" && (
-
-Yeni Duyuru Yayınla
-<input required value={ancTitle} onChange={(e) => setAncTitle(e.target.value)} placeholder="Duyuru Başlığı" className="w-full border rounded-xl px-3 py-2 text-xs" />
-<select value={ancCategory} onChange={(e) => setAncCategory(e.target.value)} className="w-full border rounded-xl px-3 py-2 text-xs">
-Önemli Duyuru
-Toplantı Kararı
-Genel
-
-<textarea required rows={4} value={ancContent} onChange={(e) => setAncContent(e.target.value)} placeholder="Duyuru Metni" className="w-full border rounded-xl px-3 py-2 text-xs" />
-
-<button type="button" onClick={() => setActiveModal(null)} className="px-4 py-2 text-xs font-bold text-slate-600">İptal
-Yayınla
-
-
-)}
-
-)}
-
-);
+              <button
+                type="button"
+                onClick={() => setAuthMode("register")}
+                className={`flex-1 py-2 text-xs font-bold rounded-lg transition ${authMode === "register" ? "bg-white text-sky-700 shadow-sm" : "text-slate-500"}`}
+              >
+                Kayıt Ol
+              </button>
+            </div>
+
+            <form onSubmit={handleAuth} className="space-y-3">
+              {authMode === "register" && (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">İsim Soyisim</label>
+                    <input type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Örn: Ahmet Yılmaz" className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:ring-2 focus:ring-sky-500 outline-none" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Daire No (1-28)</label>
+                      <input type="number" min={1} max={28} required value={apartmentNo} onChange={(e) => setApartmentNo(e.target.value)} placeholder="Örn: 12" className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:ring-2 focus:ring-sky-500 outline-none" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Telefon Numarası</label>
+                      <input type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="05XX XXX XX XX" className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:ring-2 focus:ring-sky-500 outline-none" />
+                    </div>
+                  </div>
+                </>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">E-posta Adresi</label>
+                <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ornek@email.com" className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:ring-2 focus:ring-sky-500 outline-none" />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Şifre</label>
+                <input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="En az 6 karakter" className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:ring-2 focus:ring-sky-500 outline-none" />
+              </div>
+
+              <button disabled={authLoading} type="submit" className="w-full bg-sky-600 hover:bg-sky-700 text-white py-3 rounded-xl text-xs font-bold shadow-md transition mt-2">
+                {authLoading ? "İşlem yapılıyor..." : authMode === "login" ? "Portala Giriş Yap" : "Kayıt Başvurusu Gönder"}
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!currentUser.is_approved) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
+        <div className="bg-white w-full max-w-md rounded-2xl shadow-xl border border-slate-200 p-6 text-center space-y-4">
+          <div className="w-16 h-16 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto text-2xl">
+            <i className="fa-solid fa-clock"></i>
+          </div>
+          <h2 className="text-lg font-bold text-slate-900">Yönetici Onayı Bekleniyor</h2>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Merhaba <strong>{currentUser.full_name}</strong>, <strong>Çınar Apartmanı Daire {currentUser.apartment_no}</strong> için üyelik kaydınız alınmıştır. Güvenlik gereği yönetici onayından sonra portal içeriğine erişebilirsiniz.
+          </p>
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-[11px] text-slate-500">
+            Kaydınız onaylandığında <strong>{currentUser.email}</strong> adresine bilgilendirme e-postası gönderilecektir.
+          </div>
+          <button onClick={handleLogout} className="w-full bg-slate-900 text-white py-2.5 rounded-xl text-xs font-bold">
+            Çıkış Yap
+          </button>
+        </div>
+      </div>
+    );
+  }
+  const isAdmin = currentUser.role === "admin";
+  const approvedProfiles = profiles.filter((p) => p.is_approved);
+  const pendingApprovals = profiles.filter((p) => !p.is_approved);
+  const paidCount = approvedProfiles.filter((p) => p.dues_status === "paid").length;
+  const aidatPercentage = Math.round((paidCount / 28) * 100);
+  const openIssuesCount = issues.filter((i) => i.status !== "resolved").length;
+  const totalIncome = paidCount * 1500;
+  const totalExpense = expenses.reduce((acc, cur) => acc + Number(cur.amount), 0);
+  const kasaBakiye = totalIncome - totalExpense;
+
+  const filteredApartments = approvedProfiles.filter((apt) => {
+    const matchesSearch = apt.apartment_no.toString().includes(searchTerm) || apt.full_name.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesStatus = statusFilter === "all" || apt.dues_status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      {toast && (
+        <div className={`fixed top-4 right-4 z-50 p-3.5 rounded-xl shadow-xl text-xs font-semibold text-white ${toast.type === "success" ? "bg-emerald-600" : toast.type === "warning" ? "bg-amber-600" : "bg-slate-900"}`}>
+          {toast.msg}
+        </div>
+      )}
+
+      <nav className="bg-white border-b border-slate-200 shadow-sm sticky top-0 z-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex justify-between h-16">
+            <div className="flex items-center space-x-3">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-sky-600 to-sky-400 flex items-center justify-center text-white shadow-md">
+                <i className="fa-solid fa-city text-lg"></i>
+              </div>
+              <div>
+                <h1 className="font-bold text-slate-900 text-base sm:text-lg leading-tight">Çınar Apartmanı</h1>
+                <p className="text-xs text-slate-500">28 Bağımsız Bölüm Yönetimi</p>
+              </div>
+            </div>
+
+            <div className="hidden md:flex items-center space-x-1">
+              {[
+                { id: "dashboard", icon: "fa-chart-pie", label: "Ana Sayfa" },
+                { id: "apartments", icon: "fa-door-closed", label: "Daireler & Aidat", badge: isAdmin && pendingApprovals.length > 0 ? pendingApprovals.length : null },
+                { id: "finance", icon: "fa-wallet", label: "Finans & Kasa" },
+                { id: "issues", icon: "fa-screwdriver-wrench", label: "Arıza & Talep", badge: openIssuesCount },
+                { id: "announcements", icon: "fa-bullhorn", label: "Duyurular" },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`px-3 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 ${
+                    activeTab === tab.id ? "text-sky-600 bg-sky-50" : "text-slate-600 hover:text-sky-600 hover:bg-slate-50"
+                  }`}
+                >
+                  <i className={`fa-solid ${tab.icon}`}></i> {tab.label}
+                  {tab.badge ? (
+                    <span className="bg-amber-100 text-amber-800 text-xs px-2 py-0.5 rounded-full font-bold">{tab.badge}</span>
+                  ) : null}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center space-x-3">
+              <div className="text-right hidden sm:block">
+                <div className="text-xs font-bold text-slate-800">
+                  {currentUser.full_name} ({isAdmin ? "Yönetici" : `Daire ${currentUser.apartment_no}`})
+                </div>
+                <div className="text-[11px] text-slate-500">{isAdmin ? "Tam Yetkili Yönetim" : `Kat ${currentUser.floor}`}</div>
+              </div>
+              <button onClick={handleLogout} title="Çıkış Yap" className="w-9 h-9 rounded-full bg-slate-100 hover:bg-rose-100 hover:text-rose-600 border border-slate-200 flex items-center justify-center text-slate-600 text-sm transition">
+                <i className="fa-solid fa-right-from-bracket"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 pb-24 md:pb-8">
+        {activeTab === "dashboard" && (
+          <div className="space-y-6">
+            {isAdmin && pendingApprovals.length > 0 && (
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+                    <i className="fa-solid fa-user-clock"></i>
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-amber-900">{pendingApprovals.length} Yeni Üyelik Onayı Bekliyor</h3>
+                    <p className="text-xs text-amber-700">Yeni kayıt olan daire sakinlerini onaylamak için Daireler sekmesine gidin.</p>
+                  </div>
+                </div>
+                <button onClick={() => setActiveTab("apartments")} className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-xl text-xs font-bold">
+                  Onayları İncele
+                </button>
+              </div>
+            )}
+            {!isAdmin && (
+              <div className="bg-gradient-to-r from-sky-700 via-sky-600 to-sky-500 rounded-2xl p-6 text-white shadow-xl">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <span className="bg-white/20 text-white text-xs px-3 py-1 rounded-full font-semibold">
+                      Daire {currentUser.apartment_no} - Kat {currentUser.floor}
+                    </span>
+                    <h2 className="text-xl sm:text-2xl font-bold">Hoş Geldiniz, {currentUser.full_name}</h2>
+                    <p className="text-sky-100 text-xs sm:text-sm">Çınar Apartmanı Güncel Aidat Durumunuz:</p>
+                  </div>
+                  <div className="bg-white/10 backdrop-blur-md border border-white/20 rounded-xl p-4">
+                    <div className="text-xs text-sky-100">Aylık Aidat Tutarı</div>
+                    <div className="text-2xl font-black text-white">
+                      ₺1.500,00{" "}
+                      <span className={`text-xs font-normal ${currentUser.dues_status === "paid" ? "text-emerald-200" : "text-rose-200"}`}>
+                        ({currentUser.dues_status === "paid" ? "Ödendi" : "Ödenmedi"})
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-500 uppercase">Kasa Bakiyesi</p>
+                    <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">₺{kasaBakiye.toLocaleString("tr-TR")}</h3>
+                    <p className="text-xs text-emerald-600 font-medium mt-1">+₺{totalIncome.toLocaleString("tr-TR")} Tahsilat</p>
+                  </div>
+                  <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl">
+                    <i className="fa-solid fa-vault"></i>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-500 uppercase">Aidat Tahsilatı</p>
+                    <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">%{aidatPercentage}</h3>
+                    <p className="text-xs text-slate-600 font-medium mt-1">
+                      <span className="font-bold text-slate-800">{paidCount} / 28</span> Daire Ödedi
+                    </p>
+                  </div>
+                  <div className="w-12 h-12 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center text-xl">
+                    <i className="fa-solid fa-circle-check"></i>
+                  </div>
+                </div>
+                <div className="w-full bg-slate-100 h-2 rounded-full mt-3 overflow-hidden">
+                  <div className="bg-sky-500 h-full rounded-full" style={{ width: `${aidatPercentage}%` }}></div>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-500 uppercase">Açık Arızalar</p>
+                    <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">{openIssuesCount}</h3>
+                    <p className="text-xs text-amber-600 font-medium mt-1">Müdahale Bekliyor</p>
+                  </div>
+                  <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl">
+                    <i className="fa-solid fa-wrench"></i>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+              <h4 className="text-xs font-bold uppercase text-slate-400 mb-3">Hızlı İşlemler</h4>
+              <div className="flex flex-wrap gap-2">
+                {isAdmin && (
+                  <>
+                    <button onClick={() => setActiveModal("expense")} className="bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
+                      <i className="fa-solid fa-receipt"></i> + Gider / Fatura Ekle
+                    </button>
+                    <button onClick={() => setActiveModal("announcement")} className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
+                      <i className="fa-solid fa-bullhorn"></i> Duyuru Yayınla
+                    </button>
+                  </>
+                )}
+                <button onClick={() => setActiveModal("issue")} className="bg-amber-500 hover:bg-amber-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
+                  <i className="fa-solid fa-circle-exclamation"></i> Arıza Bildir
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                  <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                    <i className="fa-solid fa-bullhorn text-purple-600"></i> Son Duyurular
+                  </h3>
+                  <button onClick={() => setActiveTab("announcements")} className="text-xs text-sky-600 font-bold">Tümünü Gör →</button>
+                </div>
+                <div className="space-y-3">
+                  {announcements.slice(0, 3).map((anc) => (
+                    <div key={anc.id} className="p-3 bg-purple-50/50 border border-purple-100 rounded-xl space-y-1">
+                      <div className="flex justify-between text-[10px]">
+                        <span className="font-bold text-purple-700 uppercase">{anc.category}</span>
+                        <span className="text-slate-400">{anc.announcement_date}</span>
+                      </div>
+                      <div className="font-bold text-slate-800 text-xs">{anc.title}</div>
+                    </div>
+                  ))}
+                  {announcements.length === 0 && <p className="text-xs text-slate-400">Henüz duyuru yayınlanmadı.</p>}
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                  <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                    <i className="fa-solid fa-screwdriver-wrench text-amber-500"></i> Son Arıza ve Talepler
+                  </h3>
+                  <button onClick={() => setActiveTab("issues")} className="text-xs text-sky-600 font-bold">Tümünü Gör →</button>
+                </div>
+                <div className="space-y-3">
+                  {issues.slice(0, 3).map((iss) => (
+                    <div key={iss.id} className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between text-xs">
+                      <div>
+                        <div className="font-bold text-slate-800">{iss.subject}</div>
+                        <div className="text-[10px] text-slate-500">Daire {iss.apartment_no} • {iss.issue_date}</div>
+                      </div>
+                      <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${iss.status === "resolved" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+                        {iss.status === "resolved" ? "Çözüldü" : iss.status === "in_progress" ? "Yapılıyor" : "İnceleniyor"}
+                      </span>
+                    </div>
+                  ))}
+                  {issues.length === 0 && <p className="text-xs text-slate-400">Açık arıza kaydı bulunmuyor.</p>}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+        {activeTab === "apartments" && (
+          <div className="space-y-6">
+            {isAdmin && pendingApprovals.length > 0 && (
+              <div className="bg-white p-5 rounded-2xl border-2 border-amber-300 shadow-sm space-y-4">
+                <h2 className="text-base font-bold text-amber-900 flex items-center gap-2">
+                  <i className="fa-solid fa-user-check text-amber-600"></i> Onay Bekleyen Yeni Kayıtlar ({pendingApprovals.length})
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {pendingApprovals.map((u) => (
+                    <div key={u.id} className="p-4 rounded-xl bg-amber-50/60 border border-amber-200 flex items-center justify-between gap-3">
+                      <div>
+                        <span className="text-xs font-bold bg-amber-200 text-amber-900 px-2 py-0.5 rounded">Daire {u.apartment_no}</span>
+                        <h4 className="font-bold text-slate-900 text-sm mt-1">{u.full_name}</h4>
+                        <p className="text-xs text-slate-600">{u.phone} • {u.email}</p>
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        <button onClick={() => approveUser(u)} className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold">
+                          Onayla
+                        </button>
+                        <button onClick={() => rejectUser(u)} className="bg-rose-100 hover:bg-rose-200 text-rose-700 px-3 py-1 rounded-lg text-[11px] font-bold">
+                          Reddet
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row gap-3 items-center justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Çınar Apartmanı - 28 Bağımsız Bölüm</h2>
+                <p className="text-xs text-slate-500">Aylık Aidat: ₺1.500,00</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                <input
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Daire No veya İsim Ara..."
+                  className="pl-3 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none"
+                />
+                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="bg-slate-50 border border-slate-200 text-xs rounded-xl px-3 py-2 font-medium">
+                  <option value="all">Tüm Durumlar</option>
+                  <option value="paid">🟢 Ödendi</option>
+                  <option value="pending">🔴 Borçlu</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+              {filteredApartments.map((apt) => {
+                const isPaid = apt.dues_status === "paid";
+                return (
+                  <div key={apt.id} className={`bg-white rounded-2xl border p-4 shadow-sm flex flex-col justify-between ${isPaid ? "border-emerald-200 bg-emerald-50/20" : "border-rose-200 bg-rose-50/20"}`}>
+                    <div>
+                      <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                        <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">Daire {apt.apartment_no}</span>
+                        <span className="text-[10px] font-semibold text-slate-400">Kat {apt.floor}</span>
+                      </div>
+                      <div className="mt-3">
+                        <h4 className="font-bold text-slate-800 text-sm truncate">{apt.full_name}</h4>
+                        <p className="text-[11px] text-slate-500">{apt.phone}</p>
+                      </div>
+                      <div className="mt-3 pt-2 border-t border-dashed border-slate-200 flex items-center justify-between">
+                        <span className="text-xs text-slate-500">Aylık Aidat:</span>
+                        <span className={`text-xs font-black ${isPaid ? "text-emerald-600" : "text-rose-600"}`}>₺1.500,00</span>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-1">
+                      {isPaid ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-lg w-full justify-center">
+                          <i className="fa-solid fa-circle-check"></i> Ödendi ({apt.payment_date})
+                        </span>
+                      ) : (
+                        <>
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-100 px-2 py-1 rounded-lg">
+                            <i className="fa-solid fa-circle-xmark"></i> Borçlu
+                          </span>
+                          {isAdmin && (
+                            <button onClick={() => markAsPaid(apt.id, apt.apartment_no)} className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg">
+                              Ödendi Yap
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        {activeTab === "finance" && (
+          <div className="space-y-6">
+            <div className="flex justify-between items-center bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Kasa Defteri ve Apartman Giderleri</h2>
+                <p className="text-xs text-slate-500">Toplam Harcama: ₺{totalExpense.toLocaleString("tr-TR")}</p>
+              </div>
+              {isAdmin && (
+                <button onClick={() => setActiveModal("expense")} className="bg-sky-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold">
+                  + Yeni Gider Ekle
+                </button>
+              )}
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm divide-y divide-slate-100">
+              {expenses.map((exp) => (
+                <div key={exp.id} className="p-4 flex items-center justify-between">
+                  <div>
+                    <h4 className="font-bold text-slate-800 text-sm">{exp.title}</h4>
+                    <span className="text-[11px] text-slate-500">{exp.category} • {exp.expense_date}</span>
+                  </div>
+                  <span className="text-sm font-black text-rose-600">-₺{Number(exp.amount).toLocaleString("tr-TR")}</span>
+                </div>
+              ))}
+              {expenses.length === 0 && <p className="p-6 text-xs text-slate-400 text-center">Henüz gider kaydı eklenmemiş.</p>}
+            </div>
+          </div>
+        )}
+
+        {activeTab === "issues" && (
+          <div className="space-y-6">
+            <div className="flex justify-between items-center bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Arıza, Şikayet ve Talepler</h2>
+                <p className="text-xs text-slate-500">Sadece kendi açtığınız talepleri düzenleyebilir veya yeni talep oluşturabilirsiniz.</p>
+              </div>
+              <button onClick={() => setActiveModal("issue")} className="bg-amber-500 text-white px-4 py-2.5 rounded-xl text-xs font-bold">
+                + Arıza Bildir
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {issues.map((iss) => (
+                <div key={iss.id} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                  <div className="flex justify-between items-center border-b border-slate-100 pb-2">
+                    <span className="text-xs font-bold bg-slate-100 px-2 py-0.5 rounded">Daire {iss.apartment_no} ({iss.user_name})</span>
+                    <span className="text-xs font-bold text-amber-700">{iss.status === "resolved" ? "🟢 Çözüldü" : iss.status === "in_progress" ? "🔵 Yapılıyor" : "🟡 İnceleniyor"}</span>
+                  </div>
+                  <h4 className="font-bold text-slate-800 text-sm">{iss.subject}</h4>
+                  <p className="text-xs text-slate-600">{iss.description}</p>
+                  {(isAdmin || iss.user_id === currentUser.id) && (
+                    <div className="pt-2 border-t border-slate-100 flex justify-end">
+                      <select
+                        value={iss.status}
+                        onChange={(e) => updateIssueStatus(iss.id, e.target.value)}
+                        className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-slate-50 font-bold"
+                      >
+                        <option value="open">🟡 İnceleniyor</option>
+                        <option value="in_progress">🔵 Yapılıyor</option>
+                        <option value="resolved">🟢 Çözüldü</option>
+                      </select>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeTab === "announcements" && (
+          <div className="space-y-6">
+            <div className="flex justify-between items-center bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Çınar Apartmanı Duyuruları</h2>
+                <p className="text-xs text-slate-500">Yönetim tarafından yayınlanan duyuru ve kararlar.</p>
+              </div>
+              {isAdmin && (
+                <button onClick={() => setActiveModal("announcement")} className="bg-purple-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold">
+                  + Yeni Duyuru
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-4">
+              {announcements.map((anc) => (
+                <div key={anc.id} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+                  <div className="flex justify-between">
+                    <span className="bg-purple-100 text-purple-800 text-[10px] font-bold px-2.5 py-0.5 rounded-full">{anc.category}</span>
+                    <span className="text-xs text-slate-400">{anc.announcement_date}</span>
+                  </div>
+                  <h3 className="font-bold text-slate-900 text-base">{anc.title}</h3>
+                  <p className="text-xs text-slate-600">{anc.content}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </main>
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 z-30">
+        <div className="grid grid-cols-5 h-16">
+          {[
+            { id: "dashboard", icon: "fa-chart-pie", label: "Özet" },
+            { id: "apartments", icon: "fa-door-closed", label: "Daireler" },
+            { id: "finance", icon: "fa-wallet", label: "Finans" },
+            { id: "issues", icon: "fa-screwdriver-wrench", label: "Arızalar" },
+            { id: "announcements", icon: "fa-bullhorn", label: "Duyuru" },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex flex-col items-center justify-center ${activeTab === tab.id ? "text-sky-600" : "text-slate-500"}`}
+            >
+              <i className={`fa-solid ${tab.icon} text-lg`}></i>
+              <span className="text-[10px] font-medium mt-1">{tab.label}</span>
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      {activeModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 flex items-center justify-center p-4">
+          {activeModal === "expense" && (
+            <form onSubmit={handleAddExpense} className="bg-white rounded-2xl p-6 w-full max-w-md space-y-3">
+              <h3 className="font-bold text-base">Yeni Gider Ekle</h3>
+              <input required value={expTitle} onChange={(e) => setExpTitle(e.target.value)} placeholder="Gider Başlığı" className="w-full border rounded-xl px-3 py-2 text-xs" />
+              <select value={expCategory} onChange={(e) => setExpCategory(e.target.value)} className="w-full border rounded-xl px-3 py-2 text-xs">
+                <option value="Tamirat & Bakım">Tamirat & Bakım</option>
+                <option value="Elektrik & Su">Elektrik & Su</option>
+                <option value="Temizlik">Temizlik</option>
+                <option value="Diğer">Diğer</option>
+              </select>
+              <input required type="number" value={expAmount} onChange={(e) => setExpAmount(e.target.value)} placeholder="Tutar (TL)" className="w-full border rounded-xl px-3 py-2 text-xs" />
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setActiveModal(null)} className="px-4 py-2 text-xs font-bold text-slate-600">İptal</button>
+                <button type="submit" className="bg-slate-900 text-white px-4 py-2 rounded-xl text-xs font-bold">Kaydet</button>
+              </div>
+            </form>
+          )}
+
+          {activeModal === "issue" && (
+            <form onSubmit={handleAddIssue} className="bg-white rounded-2xl p-6 w-full max-w-md space-y-3">
+              <h3 className="font-bold text-base">Arıza & Talep Bildir</h3>
+              <input required value={issueSubject} onChange={(e) => setIssueSubject(e.target.value)} placeholder="Konu" className="w-full border rounded-xl px-3 py-2 text-xs" />
+              <textarea required rows={3} value={issueDesc} onChange={(e) => setIssueDesc(e.target.value)} placeholder="Açıklama" className="w-full border rounded-xl px-3 py-2 text-xs" />
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setActiveModal(null)} className="px-4 py-2 text-xs font-bold text-slate-600">İptal</button>
+                <button type="submit" className="bg-amber-500 text-white px-4 py-2 rounded-xl text-xs font-bold">Gönder</button>
+              </div>
+            </form>
+          )}
+
+          {activeModal === "announcement" && (
+            <form onSubmit={handleAddAnnouncement} className="bg-white rounded-2xl p-6 w-full max-w-md space-y-3">
+              <h3 className="font-bold text-base">Yeni Duyuru Yayınla</h3>
+              <input required value={ancTitle} onChange={(e) => setAncTitle(e.target.value)} placeholder="Duyuru Başlığı" className="w-full border rounded-xl px-3 py-2 text-xs" />
+              <select value={ancCategory} onChange={(e) => setAncCategory(e.target.value)} className="w-full border rounded-xl px-3 py-2 text-xs">
+                <option value="Önemli Duyuru">Önemli Duyuru</option>
+                <option value="Toplantı Kararı">Toplantı Kararı</option>
+                <option value="Genel">Genel</option>
+              </select>
+              <textarea required rows={4} value={ancContent} onChange={(e) => setAncContent(e.target.value)} placeholder="Duyuru Metni" className="w-full border rounded-xl px-3 py-2 text-xs" />
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setActiveModal(null)} className="px-4 py-2 text-xs font-bold text-slate-600">İptal</button>
+                <button type="submit" className="bg-purple-600 text-white px-4 py-2 rounded-xl text-xs font-bold">Yayınla</button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
