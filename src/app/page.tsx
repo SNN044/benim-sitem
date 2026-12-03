@@ -196,14 +196,20 @@ export default function CinarApartmaniPortal() {
     }
   }
 
-  async function markPeriodAsPaid(apt: Profile, period: string) {
+   async function markPeriodAsPaid(apt: Profile, period: string) {
     const today = new Date().toLocaleDateString("tr-TR");
     const { error } = await supabase.from("monthly_dues").upsert(
       { user_id: apt.id, apartment_no: apt.apartment_no, period, amount: 1500, status: "paid", payment_date: today },
       { onConflict: "user_id,period" }
     );
     if (!error) {
-      showToast(`Daire ${apt.apartment_no} (${period}) aidatı ödendi yapıldı!`, "success");
+      const periodLabel = PERIODS.find((p) => p.value === period)?.label || period;
+      await fetch("/api/notify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "DUES_PAID", user: apt, period: periodLabel }),
+      });
+      showToast(`Daire ${apt.apartment_no} (${periodLabel}) aidatı ödendi yapıldı ve bilgi maili gönderildi!`, "success");
       fetchAllData();
     }
   }
