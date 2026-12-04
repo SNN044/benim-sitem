@@ -168,26 +168,26 @@ export default function CinarApartmaniPortal() {
   }
 
   async function approveUser(user: Profile) {
-  const { error } = await supabase.from("profiles").update({ is_approved: true }).eq("id", user.id);
-  if (!error) {
-    try {
-      await emailjs.send(
-        "BURAYA_SERVICE_ID_YAZIN",
-        "BURAYA_APPROVED_TEMPLATE_ID_YAZIN",
-        {
-          to_email: user.email,
-          to_name: user.full_name,
-          apartment_no: user.apartment_no,
-        },
-        "BURAYA_PUBLIC_KEY_YAZIN"
-      );
-      showToast(`Daire ${user.apartment_no} onaylandı ve mail gönderildi!`, "success");
-    } catch (err: any) {
-      showToast("Üye onaylandı ama mail hatası: " + (err?.text || "Bilinmeyen hata"), "warning");
+    const { error } = await supabase.from("profiles").update({ is_approved: true }).eq("id", user.id);
+    if (!error) {
+      try {
+        await emailjs.send(
+          "service_fsy1z2t",
+          "template_zr45tej",
+          {
+            to_email: user.email,
+            to_name: user.full_name,
+            apartment_no: user.apartment_no,
+          },
+          "D1VycJLPlokqLhW4R"
+        );
+        showToast(`Daire ${user.apartment_no} onaylandı ve mail gönderildi!`, "success");
+      } catch (err: any) {
+        showToast("Üye onaylandı ama mail hatası: " + (err?.text || "Bilinmeyen hata"), "warning");
+      }
+      fetchAllData();
     }
-    fetchAllData();
   }
-}
 
 
   async function rejectUser(user: Profile) {
