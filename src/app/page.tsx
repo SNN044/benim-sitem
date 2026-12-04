@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
+import emailjs from "@emailjs/browser";
 
 type Profile = {
   id: string;
@@ -167,17 +168,27 @@ export default function CinarApartmaniPortal() {
   }
 
   async function approveUser(user: Profile) {
-    const { error } = await supabase.from("profiles").update({ is_approved: true }).eq("id", user.id);
-    if (!error) {
-      await fetch("/api/notify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "USER_APPROVED", user }),
-      });
-      showToast(`Daire ${user.apartment_no} onaylandı ve mail gönderildi.`, "success");
-      fetchAllData();
+  const { error } = await supabase.from("profiles").update({ is_approved: true }).eq("id", user.id);
+  if (!error) {
+    try {
+      await emailjs.send(
+        "BURAYA_SERVICE_ID_YAZIN",
+        "BURAYA_APPROVED_TEMPLATE_ID_YAZIN",
+        {
+          to_email: user.email,
+          to_name: user.full_name,
+          apartment_no: user.apartment_no,
+        },
+        "BURAYA_PUBLIC_KEY_YAZIN"
+      );
+      showToast(`Daire ${user.apartment_no} onaylandı ve mail gönderildi!`, "success");
+    } catch (err: any) {
+      showToast("Üye onaylandı ama mail hatası: " + (err?.text || "Bilinmeyen hata"), "warning");
     }
+    fetchAllData();
   }
+}
+
 
   async function rejectUser(user: Profile) {
     const { error } = await supabase.from("profiles").delete().eq("id", user.id);
