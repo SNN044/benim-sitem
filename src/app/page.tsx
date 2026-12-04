@@ -40,7 +40,9 @@ export default function CinarApartmaniPortal() {
   const [sessionUser, setSessionUser] = useState<any>(null);
   const [currentUser, setCurrentUser] = useState<Profile | null>(null);
 
-  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [authMode, setAuthMode] = useState<"login" | "register" | "forgot">("login");
+  const [isResettingPassword, setIsResettingPassword] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
@@ -77,7 +79,43 @@ export default function CinarApartmaniPortal() {
 
   useEffect(() => {
     checkSession();
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") {
+        setIsResettingPassword(true);
+      }
+    });
+    return () => subscription.unsubscribe();
   }, []);
+
+  async function handlePasswordResetRequest(e: React.FormEvent) {
+    e.preventDefault();
+    setAuthLoading(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin,
+    });
+    if (error) {
+      showToast("Hata: " + error.message, "warning");
+    } else {
+      showToast("Şifre sıfırlama bağlantısı e-posta adresinize gönderildi!", "success");
+      setAuthMode("login");
+    }
+    setAuthLoading(false);
+  }
+
+  async function handleUpdatePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setAuthLoading(true);
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) {
+      showToast("Şifre güncellenemedi: " + error.message, "warning");
+    } else {
+      showToast("Şifreniz başarıyla güncellendi! Giriş yapabilirsiniz.", "success");
+      setIsResettingPassword(false);
+      setNewPassword("");
+    }
+    setAuthLoading(false);
+  }
+
 
   async function checkSession() {
     setLoading(true);
@@ -311,6 +349,22 @@ export default function CinarApartmaniPortal() {
       </div>
     );
   }
+  if (isResettingPassword) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
+        <div className="bg-white w-full max-w-md rounded-2xl shadow-xl border border-slate-200 p-6 space-y-4">
+          <h2 className="text-lg font-bold text-slate-900 text-center">Yeni Şifre Belirle</h2>
+          <p className="text-xs text-slate-500 text-center">Lütfen hesabınız için en az 6 karakterli yeni şifrenizi girin.</p>
+          <form onSubmit={handleUpdatePassword} className="space-y-3">
+            <input type="password" required minLength={6} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Yeni şifreniz" className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs outline-none" />
+            <button disabled={authLoading} type="submit" className="w-full bg-sky-600 hover:bg-sky-700 text-white py-3 rounded-xl text-xs font-bold">
+              {authLoading ? "Güncelleniyor..." : "Şifremi Güncelle"}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   if (!sessionUser || !currentUser) {
     return (
@@ -340,7 +394,7 @@ export default function CinarApartmaniPortal() {
               </button>
             </div>
 
-            <form onSubmit={handleAuth} className="space-y-3">
+            <form onSubmit={authMode === "forgot" ? handlePasswordResetRequest : handleAuth} className="space-y-3">
               {authMode === "register" && (
                 <>
                   <div>
@@ -365,13 +419,37 @@ export default function CinarApartmaniPortal() {
                 <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ornek@email.com" className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:ring-2 focus:ring-sky-500 outline-none" />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Şifre</label>
-                <input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="En az 6 karakter" className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:ring-2 focus:ring-sky-500 outline-none" />
-              </div>
+              {authMode !== "forgot" && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Şifre</label>
+                  <input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="En az 6 karakter" className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:ring-2 focus:ring-sky-500 outline-none" />
+                </div>
+              )}
+
+              {authMode === "login" && (
+                <div className="flex justify-end">
+                  <button type="button" onClick={() => setAuthMode("forgot")} className="text-[11px] font-semibold text-sky-600 hover:underline">
+                    Şifremi Unuttum?
+                  </button>
+                </div>
+              )}
+
+              {authMode === "forgot" && (
+                <div className="flex justify-end">
+                  <button type="button" onClick={() => setAuthMode("login")} className="text-[11px] font-semibold text-slate-500 hover:underline">
+                    ← Giriş Ekranına Dön
+                  </button>
+                </div>
+              )}
 
               <button disabled={authLoading} type="submit" className="w-full bg-sky-600 hover:bg-sky-700 text-white py-3 rounded-xl text-xs font-bold shadow-md transition mt-2">
-                {authLoading ? "İşlem yapılıyor..." : authMode === "login" ? "Portala Giriş Yap" : "Kayıt Başvurusu Gönder"}
+                {authLoading
+                  ? "İşlem yapılıyor..."
+                  : authMode === "forgot"
+                  ? "Sıfırlama Bağlantısı Gönder"
+                  : authMode === "login"
+                  ? "Portala Giriş Yap"
+                  : "Kayıt Başvurusu Gönder"}
               </button>
             </form>
           </div>
