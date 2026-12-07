@@ -416,13 +416,15 @@ export default function CinarApartmaniPortal() {
       status: "pending",
       created_date: today,
     }));
-    const { error } = await supabase.from("extra_charges").insert(rows);
+       const { error } = await supabase.from("extra_charges").insert(rows);
     if (!error) {
       showToast(`"${chargeTitle}" için daire başı ₺${perAptAmount.toLocaleString("tr-TR")} borç tanımlandı!`, "success");
       setChargeTitle("");
       setChargeTotalAmount("");
       setActiveModal(null);
       fetchAllData();
+    } else {
+      showToast("Kayıt hatası: " + error.message, "warning");
     }
   }
 
