@@ -247,7 +247,7 @@ export default function CinarApartmaniPortal() {
   }
   async function handleUpdateOwnPhone(e: React.FormEvent) {
     e.preventDefault();
-    if (!currentUser) return;
+  if (!currentUser) return <div className="min-h-screen flex items-center justify-center bg-slate-100"><button onClick={handleLogout} className="bg-sky-600 text-white px-5 py-3 rounded-xl text-sm font-bold shadow-lg">Oturumu Yenile ve Giriş Yap</button></div>;
     const { error } = await supabase.from("profiles").update({ phone: profPhone }).eq("id", currentUser.id);
     if (!error) {
       showToast("Telefon numaranız güncellendi!", "success");
@@ -257,7 +257,7 @@ export default function CinarApartmaniPortal() {
 
   async function handleRequestProfileChange(e: React.FormEvent) {
     e.preventDefault();
-    if (!currentUser) return;
+  if (!currentUser) return <div className="min-h-screen flex items-center justify-center bg-slate-100"><button onClick={handleLogout} className="bg-sky-600 text-white px-5 py-3 rounded-xl text-sm font-bold shadow-lg">Oturumu Yenile ve Giriş Yap</button></div>;
     const aptNum = parseInt(profReqApt);
     if (isNaN(aptNum) || aptNum < 1 || aptNum > 28) {
       showToast("Geçerli bir daire numarası (1-28) girin.", "warning");
@@ -389,7 +389,7 @@ export default function CinarApartmaniPortal() {
 
   async function handleAddIssue(e: React.FormEvent) {
     e.preventDefault();
-    if (!currentUser) return;
+  if (!currentUser) return <div className="min-h-screen flex items-center justify-center bg-slate-100"><button onClick={handleLogout} className="bg-sky-600 text-white px-5 py-3 rounded-xl text-sm font-bold shadow-lg">Oturumu Yenile ve Giriş Yap</button></div>;
     const { error } = await supabase.from("issues").insert([
       { user_id: currentUser.id, apartment_no: currentUser.apartment_no, user_name: currentUser.full_name, subject: issueSubject, description: issueDesc, status: "open", issue_date: new Date().toLocaleDateString("tr-TR") },
     ]);
@@ -534,7 +534,7 @@ export default function CinarApartmaniPortal() {
       </div>
     );
   }
-if (!currentUser) return <div className="min-h-screen flex items-center justify-center"><button onClick={handleLogout} className="bg-slate-900 text-white px-4 py-2 rounded-xl text-xs font-bold">Oturumu Yenile / Çıkış Yap</button></div>;
+  if (!currentUser) return <div className="min-h-screen flex items-center justify-center bg-slate-100"><button onClick={handleLogout} className="bg-sky-600 text-white px-5 py-3 rounded-xl text-sm font-bold shadow-lg">Oturumu Yenile ve Giriş Yap</button></div>;
     if (!currentUser.is_approved) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
