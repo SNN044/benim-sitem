@@ -249,10 +249,53 @@ export default function CinarApartmaniPortal() {
     if (!error) { showToast("Kullanıcı bilgileri güncellendi!", "success"); setActiveModal(null); setEditingUser(null); fetchAllData(); }
   }
 
-  async function markPeriodAsPaid(apt: Profile, period: string) {
+    async function markPeriodAsPaid(apt: Profile, period: string) {
     const today = new Date().toLocaleDateString("tr-TR");
-    const { error } = await supabase.from("monthly_dues").upsert({ user_id: apt.id, apartment_no: apt.apartment_no, period, amount: 1500, status: "paid", payment_date: today }, { onConflict: "user_id,period" });
-    if (!error) { showToast(`Daire ${apt.apartment_no} (${period}) aidatı ödendi yapıldı!`, "success"); fetchAllData(); }
+    const { error } = await supabase.from("monthly_dues").upsert(
+      { user_id: apt.id, apartment_no: apt.apartment_no, period, amount: 1500, status: "paid", payment_date: today },
+      { onConflict: "user_id,period" }
+    );
+    if (!error) {
+      const periodLabel = PERIODS.find((p) => p.value === period)?.label || period;
+      try {
+        await emailjs.send(
+          "service_3948271",
+          "template_e7av8az",
+          { to_email: apt.email, to_name: apt.full_name, apartment_no: apt.apartment_no, period: periodLabel },
+          "D1VycJLPlokqLhW4R"
+        );
+        showToast(`Daire ${apt.apartment_no} (${periodLabel}) ödendi yapıldı ve makbuz maili gönderildi!`, "success");
+      } catch {
+        showToast(`Daire ${apt.apartment_no} (${periodLabel}) aidatı ödendi yapıldı!`, "success");
+      }
+      fetchAllData();
+    }
+  }
+
+  function handleDownloadBudgetPDF() {
+    const periodLabel = PERIODS.find((p) => p.value === selectedPeriod)?.label || selectedPeriod;
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) return;
+    const rows = expenses.map((e) => `<tr><td style="padding:8px;border:1px solid #ddd">${e.expense_date}</td><td style="padding:8px;border:1px solid #ddd">${e.title}</td><td style="padding:8px;border:1px solid #ddd">${e.category}</td><td style="padding:8px;border:1px solid #ddd;text-align:right">₺${Number(e.amount).toLocaleString("tr-TR")}</td></tr>`).join("");
+    printWindow.document.write(`
+      <html><head><title>Çınar Apartmanı Bütçe Raporu (${periodLabel})</title></head>
+      <body style="font-family:sans-serif;padding:30px;color:#1e293b">
+        <h2>Çınar Apartmanı - Şeffaf Kasa ve Bütçe Raporu</h2>
+        <p><strong>İncelenen Dönem:</strong> ${periodLabel} | <strong>Rapor Tarihi:</strong> ${new Date().toLocaleDateString("tr-TR")}</p>
+        <div style="display:flex;gap:20px;margin:20px 0;padding:15px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px">
+          <div><strong>Toplam Tahsilat:</strong> ₺${totalIncome.toLocaleString("tr-TR")}</div>
+          <div><strong>Toplam Gider:</strong> ₺${totalExpense.toLocaleString("tr-TR")}</div>
+          <div><strong>Net Kasa Bakiyesi:</strong> ₺${kasaBakiye.toLocaleString("tr-TR")}</div>
+        </div>
+        <h3>Apartman Gider Kalemleri</h3>
+        <table style="width:100%;border-collapse:collapse;font-size:13px">
+          <thead><tr style="background:#f1f5f9"><th style="padding:8px;border:1px solid #ddd;text-align:left">Tarih</th><th style="padding:8px;border:1px solid #ddd;text-align:left">Açıklama</th><th style="padding:8px;border:1px solid #ddd;text-align:left">Kategori</th><th style="padding:8px;border:1px solid #ddd;text-align:right">Tutar</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="4" style="padding:8px;text-align:center">Kayıtlı gider bulunmuyor</td></tr>'}</tbody>
+        </table>
+        <script>window.onload = () => { window.print(); }</script>
+      </body></html>
+    `);
+    printWindow.document.close();
   }
 
   async function revertPeriodPayment(apt: Profile, period: string, hasReceipt: boolean) {
@@ -455,16 +498,15 @@ export default function CinarApartmaniPortal() {
 
       <nav className="bg-white border-b border-slate-200 shadow-sm sticky top-[41px] sm:top-[37px] z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex justify-between h-16 items-center">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 to-sky-400 flex items-center justify-center text-white shadow-md shadow-brand-500/20">
-              <i className="fa-solid fa-city text-lg"></i>
-            </div>
-            <div>
-              <h1 className="font-bold text-slate-900 text-base sm:text-lg leading-tight">Çınar Apartmanı</h1>
-              <p className="text-xs text-slate-500">28 Bağımsız Bölüm Yönetimi</p>
-            </div>
-          </div>
-
+                 <button onClick={() => setActiveTab("dashboard")} className="flex items-center space-x-3 text-left hover:opacity-85 transition cursor-pointer">
+         <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 to-sky-400 flex items-center justify-center text-white shadow-md shadow-brand-500/20">
+           <i className="fa-solid fa-city text-lg"></i>
+         </div>
+         <div>
+           <h1 className="font-bold text-slate-900 text-base sm:text-lg leading-tight">Çınar Apartmanı</h1>
+           <p className="text-xs text-slate-500">28 Bağımsız Bölüm Yönetimi</p>
+         </div>
+       </button>
           <div className="hidden md:flex items-center space-x-1">
             {[
               { id: "dashboard", icon: "fa-chart-pie", label: "Ana Sayfa" },
@@ -489,9 +531,10 @@ export default function CinarApartmaniPortal() {
             <div onClick={() => setActiveTab("profile")} className="w-9 h-9 rounded-full bg-slate-200 border border-slate-300 flex items-center justify-center text-slate-600 font-bold text-sm shadow-inner cursor-pointer">
               {currentUser.full_name.charAt(0)}
             </div>
-            <button onClick={handleLogout} title="Çıkış Yap" className="w-9 h-9 rounded-full bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-600 flex items-center justify-center text-sm transition">
-              <i className="fa-solid fa-right-from-bracket"></i>
-            </button>
+                    <button onClick={handleLogout} title="Çıkış Yap" className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 flex items-center gap-1.5 text-xs font-bold transition">
+           <i className="fa-solid fa-right-from-bracket"></i>
+           <span className="hidden sm:inline">Çıkış</span>
+         </button>
           </div>
         </div>
       </nav>
@@ -618,6 +661,10 @@ export default function CinarApartmaniPortal() {
                   </button>
                 )}
                 <button onClick={() => setActiveModal("issue")} className="bg-amber-500 hover:bg-amber-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm">
+                <button onClick={handleDownloadBudgetPDF} className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2">
+                  <i className="fa-solid fa-file-pdf text-rose-600"></i> Aylık Bütçe Raporu (PDF)
+                </button>
+
                   <i className="fa-solid fa-circle-exclamation"></i> Arıza Bildir
                 </button>
               </div>
