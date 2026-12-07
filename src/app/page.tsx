@@ -83,7 +83,8 @@ export default function CinarApartmaniPortal() {
   const [chargeTotalAmount, setChargeTotalAmount] = useState("");
   const [chargeMode, setChargeMode] = useState<"split" | "fixed">("split");
   const [uploadingExtraId, setUploadingExtraId] = useState<number | null>(null);
-
+  const [selectedChargeUserIds, setSelectedChargeUserIds] = useState<string[]>([]);
+  const [extraFilter, setExtraFilter] = useState("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [activeModal, setActiveModal] = useState<string | null>(null);
@@ -401,14 +402,17 @@ export default function CinarApartmaniPortal() {
     e.preventDefault();
     const rawVal = parseFloat(chargeTotalAmount);
     if (isNaN(rawVal) || rawVal <= 0) return;
-    const perAptAmount = chargeMode === "split" ? Math.ceil(rawVal / 28) : rawVal;
-    const today = new Date().toLocaleDateString("tr-TR");
-    const approvedList = profiles.filter((p) => p.is_approved);
-    if (approvedList.length === 0) {
-      showToast("Borçlandırılacak onaylı daire bulunamadı.", "warning");
+
+    const targetUsers = profiles.filter((p) => p.is_approved && selectedChargeUserIds.includes(p.id));
+    if (targetUsers.length === 0) {
+      showToast("Lütfen en az 1 daire seçin.", "warning");
       return;
     }
-    const rows = approvedList.map((u) => ({
+
+    const perAptAmount = chargeMode === "split" ? Math.ceil(rawVal / targetUsers.length) : rawVal;
+    const today = new Date().toLocaleDateString("tr-TR");
+
+    const rows = targetUsers.map((u) => ({
       user_id: u.id,
       apartment_no: u.apartment_no,
       title: chargeTitle,
@@ -416,17 +420,29 @@ export default function CinarApartmaniPortal() {
       status: "pending",
       created_date: today,
     }));
-       const { error } = await supabase.from("extra_charges").insert(rows);
+
+    const { error } = await supabase.from("extra_charges").insert(rows);
     if (!error) {
-      showToast(`"${chargeTitle}" için daire başı ₺${perAptAmount.toLocaleString("tr-TR")} borç tanımlandı!`, "success");
+      showToast(`"${chargeTitle}" için ${targetUsers.length} daireye ₺${perAptAmount.toLocaleString("tr-TR")} borç tanımlandı!`, "success");
       setChargeTitle("");
       setChargeTotalAmount("");
+      setSelectedChargeUserIds([]);
       setActiveModal(null);
       fetchAllData();
     } else {
       showToast("Kayıt hatası: " + error.message, "warning");
     }
   }
+
+  async function deleteExtraCharge(id: number) {
+    if (!confirm("Bu ek masraf kaydını silmek istediğinize emin misiniz?")) return;
+    const { error } = await supabase.from("extra_charges").delete().eq("id", id);
+    if (!error) {
+      showToast("Ek masraf kaydı silindi.", "warning");
+      fetchAllData();
+    }
+  }
+
 
   async function handleExtraReceiptUpload(e: React.ChangeEvent<HTMLInputElement>, chargeId: number) {
     if (!e.target.files || e.target.files.length === 0 || !currentUser) return;
@@ -657,6 +673,7 @@ export default function CinarApartmaniPortal() {
               { id: "dashboard", icon: "fa-chart-pie", label: "Ana Sayfa" },
               { id: "apartments", icon: "fa-door-closed", label: "Daireler & Üyeler", badge: isAdmin && (pendingApprovals.length + profileRequests.length) > 0 ? (pendingApprovals.length + profileRequests.length) : null },
               { id: "finance", icon: "fa-wallet", label: "Finans & Kasa" },
+              { id: "extra", icon: "fa-hammer", label: "Ek Masraflar", badge: extraCharges.filter((c) => c.status !== "paid" && (isAdmin || c.user_id === currentUser.id)).length || null },
               { id: "issues", icon: "fa-screwdriver-wrench", label: "Arıza & Talep", badge: openIssuesCount },
               { id: "announcements", icon: "fa-bullhorn", label: "Duyurular" },
               { id: "profile", icon: "fa-user-gear", label: "Profilim" },
@@ -824,10 +841,9 @@ export default function CinarApartmaniPortal() {
                     <button onClick={() => setActiveModal("announcement")} className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm">
                       <i className="fa-solid fa-bullhorn"></i> Duyuru Yayınla
                     </button>
-                      <button onClick={() => setActiveModal("extraCharge")} className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm">
+                    <button onClick={() => { setSelectedChargeUserIds(approvedProfiles.map((p) => p.id)); setActiveModal("extraCharge"); }} className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm">
                       <i className="fa-solid fa-hammer"></i> + Ek Masraf / Demirbaş Dağıt
                     </button>
-
                   </>
                 )}
                 {!isAdmin && myStatus !== "paid" && (
@@ -1069,6 +1085,105 @@ export default function CinarApartmaniPortal() {
             </div>
           </div>
         )}
+                {activeTab === "extra" && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Ek Masraf ve Demirbaş Ödemeleri</h2>
+                <p className="text-xs text-slate-500">Aylık aidattan bağımsız olağan dışı masraf, tamirat ve demirbaş payları.</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select value={extraFilter} onChange={(e) => setExtraFilter(e.target.value)} className="bg-slate-50 border border-slate-200 text-xs rounded-xl px-3 py-2 font-medium text-slate-700 outline-none">
+                  <option value="all">Tüm Durumlar</option>
+                  <option value="paid">🟢 Ödendi</option>
+                  <option value="review">🟡 Dekont İnceleniyor</option>
+                  <option value="pending">🔴 Borçlu</option>
+                </select>
+                {isAdmin && (
+                  <button onClick={() => { setSelectedChargeUserIds(approvedProfiles.map((p) => p.id)); setActiveModal("extraCharge"); }} className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm">
+                    + Yeni Ek Masraf Tanımla
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+              {extraCharges
+                .filter((ch) => (isAdmin || ch.user_id === currentUser.id) && (extraFilter === "all" || ch.status === extraFilter))
+                .map((ch) => {
+                  const owner = profiles.find((p) => p.id === ch.user_id);
+                  const isPaid = ch.status === "paid";
+                  const isReview = ch.status === "review";
+
+                  return (
+                    <div key={ch.id} className={`bg-white rounded-2xl border p-5 shadow-sm flex flex-col justify-between space-y-4 ${isPaid ? "border-emerald-200 bg-emerald-50/20" : isReview ? "border-amber-300 bg-amber-50/20" : "border-indigo-200"}`}>
+                      <div>
+                        <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                          <span className="text-xs font-bold px-2.5 py-0.5 rounded-md bg-indigo-100 text-indigo-800">Daire {ch.apartment_no}</span>
+                          <span className="text-[11px] text-slate-400">{ch.created_date}</span>
+                        </div>
+                        <h4 className="font-bold text-slate-900 text-sm mt-3">{ch.title}</h4>
+                        <p className="text-xs text-slate-500 mt-0.5">{owner?.full_name || "Daire Sakini"}</p>
+                        <div className="mt-3 pt-2 border-t border-dashed border-slate-200 flex items-center justify-between">
+                          <span className="text-xs text-slate-500">Pay Tutarı:</span>
+                          <span className="text-base font-black text-indigo-700">₺{Number(ch.amount).toLocaleString("tr-TR")}</span>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 pt-2 border-t border-slate-100">
+                        {isPaid ? (
+                          <div className="space-y-1.5">
+                            <div className="text-xs font-bold text-emerald-700 bg-emerald-100 py-1.5 px-3 rounded-lg text-center">
+                              ✓ Ödendi ({ch.payment_date})
+                            </div>
+                            {isAdmin && (
+                              <button onClick={() => revertExtraChargePaid(ch)} className="w-full text-[11px] font-bold text-rose-600 hover:bg-rose-50 border border-rose-200 py-1 rounded-lg">
+                                ↺ Ödemeyi Geri Al
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`text-[11px] font-bold px-2.5 py-1 rounded-lg ${isReview ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-700"}`}>
+                              {isReview ? "🟡 Dekont Var" : "🔴 Borçlu"}
+                            </span>
+                            {isAdmin ? (
+                              <button onClick={() => markExtraChargePaid(ch.id)} className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-sm">
+                                Ödendi Yap
+                              </button>
+                            ) : (
+                              <label className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer shadow-sm">
+                                {uploadingExtraId === ch.id ? "Yükleniyor..." : "Dekont Yükle"}
+                                <input type="file" accept="image/*,.pdf" disabled={uploadingExtraId === ch.id} onChange={(e) => handleExtraReceiptUpload(e, ch.id)} className="hidden" />
+                              </label>
+                            )}
+                          </div>
+                        )}
+
+                        {ch.receipt_url && (
+                          <a href={ch.receipt_url} target="_blank" rel="noreferrer" className="block text-center text-xs font-bold text-brand-700 bg-brand-50 hover:bg-brand-100 py-1.5 rounded-lg border border-brand-200">
+                            📄 Dekontu Görüntüle
+                          </a>
+                        )}
+
+                        {isAdmin && (
+                          <button onClick={() => deleteExtraCharge(ch.id)} className="w-full text-[11px] font-bold text-slate-500 hover:text-rose-600 py-1">
+                            Kaydı Sil
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              {extraCharges.filter((ch) => (isAdmin || ch.user_id === currentUser.id) && (extraFilter === "all" || ch.status === extraFilter)).length === 0 && (
+                <div className="col-span-full bg-white p-8 rounded-2xl border border-slate-200 text-center text-xs text-slate-400">
+                  Bu filtreye uygun ek masraf veya demirbaş kaydı bulunmuyor.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {activeTab === "finance" && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
@@ -1221,11 +1336,12 @@ export default function CinarApartmaniPortal() {
         )}
       </main>
       <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 z-30 shadow-lg">
-        <div className="grid grid-cols-6 h-16">
+        <div className="grid grid-cols-7 h-16">
           {[
             { id: "dashboard", icon: "fa-chart-pie", label: "Özet" },
             { id: "apartments", icon: "fa-door-closed", label: "Daireler" },
             { id: "finance", icon: "fa-wallet", label: "Finans" },
+            { id: "extra", icon: "fa-hammer", label: "Ek Masraf" },
             { id: "issues", icon: "fa-screwdriver-wrench", label: "Arızalar" },
             { id: "announcements", icon: "fa-bullhorn", label: "Duyuru" },
             { id: "profile", icon: "fa-user-gear", label: "Profil" },
@@ -1280,11 +1396,11 @@ export default function CinarApartmaniPortal() {
               </div>
             </div>
           )}
-          {activeModal === "extraCharge" && (
-            <form onSubmit={handleCreateExtraCharge} className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-md border border-slate-200 space-y-3">
+                    {activeModal === "extraCharge" && (
+            <form onSubmit={handleCreateExtraCharge} className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-lg border border-slate-200 space-y-3">
               <div className="flex justify-between items-center pb-3 border-b border-slate-100">
                 <h3 className="font-bold text-slate-900 text-base">Ek Masraf / Demirbaş Borçlandır</h3>
-                <button type="button" onClick={() => setActiveModal(null)} className="text-slate-400 hover:text-slate-600"><i className="fa-solid fa-xmark text-lg"></i></button>
+                <button type="button" onClick={() => setActiveModal(null)} className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-600 font-bold">✕</button>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Masraf / Demirbaş Açıklaması</label>
@@ -1294,7 +1410,7 @@ export default function CinarApartmaniPortal() {
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Dağıtım Şekli</label>
                   <select value={chargeMode} onChange={(e) => setChargeMode(e.target.value as "split" | "fixed")} className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs">
-                    <option value="split">Toplam Tutarı 28 Daireye Böl</option>
+                    <option value="split">Toplam Tutarı Seçili Dairelere Böl</option>
                     <option value="fixed">Daire Başı Sabit Tutar Gir</option>
                   </select>
                 </div>
@@ -1303,14 +1419,51 @@ export default function CinarApartmaniPortal() {
                   <input required type="number" value={chargeTotalAmount} onChange={(e) => setChargeTotalAmount(e.target.value)} placeholder="Örn: 12000" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs" />
                 </div>
               </div>
-              {chargeTotalAmount && Number(chargeTotalAmount) > 0 && (
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-700">Borçlandırılacak Daireler ({selectedChargeUserIds.length} Seçili):</label>
+                  <div className="flex gap-2 text-[11px] font-bold">
+                    <button type="button" onClick={() => setSelectedChargeUserIds(approvedProfiles.map((p) => p.id))} className="text-indigo-600 hover:underline">Tümünü Seç</button>
+                    <span className="text-slate-300">|</span>
+                    <button type="button" onClick={() => setSelectedChargeUserIds([])} className="text-slate-500 hover:underline">Temizle</button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5 max-h-36 overflow-y-auto p-2 bg-slate-50 border border-slate-200 rounded-xl">
+                  {approvedProfiles.map((apt) => {
+                    const isChecked = selectedChargeUserIds.includes(apt.id);
+                    return (
+                      <button
+                        type="button"
+                        key={apt.id}
+                        onClick={() =>
+                          setSelectedChargeUserIds((prev) =>
+                            prev.includes(apt.id) ? prev.filter((id) => id !== apt.id) : [...prev, apt.id]
+                          )
+                        }
+                        className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border text-left truncate transition ${isChecked ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-700 border-slate-200"}`}
+                      >
+                        {isChecked ? "☑ " : "☐ "}D.{apt.apartment_no}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {chargeTotalAmount && Number(chargeTotalAmount) > 0 && selectedChargeUserIds.length > 0 && (
                 <div className="p-2.5 bg-indigo-50 border border-indigo-100 rounded-xl text-xs text-indigo-900 font-semibold">
-                  Daire Başına Düşecek Tutar: <strong>₺{(chargeMode === "split" ? Math.ceil(Number(chargeTotalAmount) / 28) : Number(chargeTotalAmount)).toLocaleString("tr-TR")}</strong>
+                  Seçili {selectedChargeUserIds.length} Daire İçin Kişi Başı Tutar:{" "}
+                  <strong>
+                    ₺{(chargeMode === "split" ? Math.ceil(Number(chargeTotalAmount) / selectedChargeUserIds.length) : Number(chargeTotalAmount)).toLocaleString("tr-TR")}
+                  </strong>
                 </div>
               )}
+
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setActiveModal(null)} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">İptal</button>
-                <button type="submit" className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-xl text-xs font-bold shadow-md">28 Daireye Borç Yansıt</button>
+                <button type="submit" className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-xl text-xs font-bold shadow-md">
+                  Seçili Dairelere Borç Yansıt
+                </button>
               </div>
             </form>
           )}
