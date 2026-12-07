@@ -660,12 +660,10 @@ export default function CinarApartmaniPortal() {
                     <i className="fa-solid fa-file-arrow-up"></i> Dekont Yükle
                   </button>
                 )}
-                  <button onClick={handleDownloadBudgetPDF} className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2">
-                  <button onClick={() => setActiveModal("issue")} className="bg-amber-500 hover:bg-amber-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm">
-
+                <button onClick={handleDownloadBudgetPDF} className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2">
                   <i className="fa-solid fa-file-pdf text-rose-600"></i> Aylık Bütçe Raporu (PDF)
                 </button>
-
+                <button onClick={() => setActiveModal("issue")} className="bg-amber-500 hover:bg-amber-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm">
                   <i className="fa-solid fa-circle-exclamation"></i> Arıza Bildir
                 </button>
               </div>
