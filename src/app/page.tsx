@@ -534,7 +534,7 @@ export default function CinarApartmaniPortal() {
       </div>
     );
   }
-if (!currentUser) return null;
+if (!currentUser) return <div className="min-h-screen flex items-center justify-center"><button onClick={handleLogout} className="bg-slate-900 text-white px-4 py-2 rounded-xl text-xs font-bold">Oturumu Yenile / Çıkış Yap</button></div>;
     if (!currentUser.is_approved) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
