@@ -17,12 +17,9 @@ export default function RootLayout({
   return (
     <html lang="tr" className="h-full bg-slate-50">
       <head>
-        <link
-          rel="stylesheet"
-          href="https://cloudflare.com"
-        />
+        <link rel="stylesheet" href="{p}" />
       </head>
-      <body className={`${inter.className} h-full text-slate-800 flex flex-col bg-slate-100 antialiased`}>
+      <body className={`${inter.className} h-full text-slate-800 flex flex-col bg-slate-100 antialiased selection:bg-brand-500 selection:text-white`}>
         {children}
       </body>
     </html>
