@@ -1240,11 +1240,13 @@ export default function CinarApartmaniPortal() {
 
       {activeModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 flex items-center justify-center p-4">
-            {activeModal === "receipt" && (
+                      {activeModal === "receipt" && (
             <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-md border border-slate-200 space-y-4">
               <div className="flex justify-between items-center pb-3 border-b border-slate-100">
                 <h3 className="font-bold text-slate-900 text-base">Aidat Dekontu Yükle (Tekli / Çoklu Ay)</h3>
-                <button onClick={() => setActiveModal(null)} className="text-slate-400 hover:text-slate-600"><i className="fa-solid fa-xmark text-lg"></i></button>
+                <button type="button" onClick={() => setActiveModal(null)} className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-600 font-bold flex items-center justify-center transition">
+                  ✕
+                </button>
               </div>
               <div className="space-y-3">
                 <div>
@@ -1266,10 +1268,14 @@ export default function CinarApartmaniPortal() {
                 </div>
                 <div>
                   <label className="block border-2 border-dashed border-slate-200 hover:border-brand-500 rounded-xl p-4 text-center cursor-pointer bg-slate-50 transition">
-                    <i className="fa-solid fa-cloud-arrow-up text-2xl text-slate-400 mb-1"></i>
-                    <p className="text-xs text-slate-600 font-medium">{uploading ? "Dekont Yükleniyor..." : "Dekont Görseli veya PDF Seçin"}</p>
+                    <p className="text-xs text-slate-600 font-bold">{uploading ? "Dekont Yükleniyor..." : "📄 Dekont Görseli veya PDF Seçin"}</p>
                     <input type="file" accept="image/*,.pdf" disabled={uploading} onChange={handleMultiPeriodReceiptUpload} className="hidden" />
                   </label>
+                </div>
+                <div className="flex justify-end pt-1">
+                  <button type="button" onClick={() => setActiveModal(null)} className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                    İptal / Pencereyi Kapat
+                  </button>
                 </div>
               </div>
             </div>
