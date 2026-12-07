@@ -29,6 +29,17 @@ type MonthlyDue = {
   payment_date: string | null;
   receipt_url: string | null;
 };
+type ExtraCharge = {
+  id: number;
+  user_id: string;
+  apartment_no: number;
+  title: string;
+  amount: number;
+  status: "paid" | "pending" | "review";
+  payment_date: string | null;
+  receipt_url: string | null;
+  created_date: string;
+};
 
 const PERIODS = [
   { value: "2026-10", label: "Ekim 2026" },
@@ -36,6 +47,10 @@ const PERIODS = [
   { value: "2026-12", label: "Aralık 2026" },
   { value: "2027-01", label: "Ocak 2027" },
   { value: "2027-02", label: "Şubat 2027" },
+  { value: "2027-03", label: "Mart 2027" },
+  { value: "2027-04", label: "Nisan 2027" },
+  { value: "2027-05", label: "Mayıs 2027" },
+  { value: "2027-06", label: "Haziran 2027" },
 ];
 
 export default function CinarApartmaniPortal() {
@@ -60,6 +75,14 @@ export default function CinarApartmaniPortal() {
   const [expenses, setExpenses] = useState<any[]>([]);
   const [issues, setIssues] = useState<any[]>([]);
   const [announcements, setAnnouncements] = useState<any[]>([]);
+  const [extraCharges, setExtraCharges] = useState<ExtraCharge[]>([]);
+  const [selectedPeriodsForReceipt, setSelectedPeriodsForReceipt] = useState<string[]>(["2026-12"]);
+  const [adminMultiApt, setAdminMultiApt] = useState<Profile | null>(null);
+  const [adminSelectedPeriods, setAdminSelectedPeriods] = useState<string[]>([]);
+  const [chargeTitle, setChargeTitle] = useState("");
+  const [chargeTotalAmount, setChargeTotalAmount] = useState("");
+  const [chargeMode, setChargeMode] = useState<"split" | "fixed">("split");
+  const [uploadingExtraId, setUploadingExtraId] = useState<number | null>(null);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -123,20 +146,21 @@ export default function CinarApartmaniPortal() {
   }
 
   async function fetchAllData() {
-    const [profRes, duesRes, expRes, issRes, ancRes] = await Promise.all([
+    const [profRes, duesRes, expRes, issRes, ancRes, extRes] = await Promise.all([
       supabase.from("profiles").select("*").order("apartment_no", { ascending: true }),
       supabase.from("monthly_dues").select("*"),
       supabase.from("expenses").select("*").order("id", { ascending: false }),
       supabase.from("issues").select("*").order("id", { ascending: false }),
       supabase.from("announcements").select("*").order("id", { ascending: false }),
+      supabase.from("extra_charges").select("*").order("id", { ascending: false }),
     ]);
     if (profRes.data) setProfiles(profRes.data);
     if (duesRes.data) setMonthlyDues(duesRes.data);
     if (expRes.data) setExpenses(expRes.data);
     if (issRes.data) setIssues(issRes.data);
     if (ancRes.data) setAnnouncements(ancRes.data);
+    if (extRes.data) setExtraCharges(extRes.data);
   }
-
   async function handlePasswordResetRequest(e: React.FormEvent) {
     e.preventDefault();
     setAuthLoading(true);
@@ -315,6 +339,124 @@ export default function CinarApartmaniPortal() {
     if (!dbError) { showToast("Dekontunuz yüklendi! Yönetici onayı bekleniyor.", "success"); fetchAllData(); }
     setUploading(false);
   }
+  function togglePeriodSelection(period: string, list: string[], setter: (v: string[]) => void) {
+    if (list.includes(period)) {
+      if (list.length > 1) setter(list.filter((p) => p !== period));
+    } else {
+      setter([...list, period]);
+    }
+  }
+
+  async function handleMultiPeriodReceiptUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    if (!e.target.files || e.target.files.length === 0 || !currentUser) return;
+    const file = e.target.files[0];
+    setUploading(true);
+    const fileName = `${currentUser.id}_multi_${Date.now()}.${file.name.split(".").pop()}`;
+    const { error: uploadError } = await supabase.storage.from("dekontlar").upload(fileName, file);
+    if (uploadError) {
+      showToast("Dekont yükleme hatası: " + uploadError.message, "warning");
+      setUploading(false);
+      return;
+    }
+    const { data: urlData } = supabase.storage.from("dekontlar").getPublicUrl(fileName);
+    const rows = selectedPeriodsForReceipt.map((p) => ({
+      user_id: currentUser.id,
+      apartment_no: currentUser.apartment_no,
+      period: p,
+      amount: 1500,
+      status: "review",
+      receipt_url: urlData.publicUrl,
+    }));
+    const { error: dbError } = await supabase.from("monthly_dues").upsert(rows, { onConflict: "user_id,period" });
+    if (!dbError) {
+      showToast(`${selectedPeriodsForReceipt.length} aylık dekontunuz yüklendi! Yönetici onayı bekleniyor.`, "success");
+      setActiveModal(null);
+      fetchAllData();
+    }
+    setUploading(false);
+  }
+
+  async function handleAdminMultiPay(e: React.FormEvent) {
+    e.preventDefault();
+    if (!adminMultiApt || adminSelectedPeriods.length === 0) return;
+    const today = new Date().toLocaleDateString("tr-TR");
+    const rows = adminSelectedPeriods.map((p) => ({
+      user_id: adminMultiApt.id,
+      apartment_no: adminMultiApt.apartment_no,
+      period: p,
+      amount: 1500,
+      status: "paid",
+      payment_date: today,
+    }));
+    const { error } = await supabase.from("monthly_dues").upsert(rows, { onConflict: "user_id,period" });
+    if (!error) {
+      showToast(`Daire ${adminMultiApt.apartment_no} için ${adminSelectedPeriods.length} aylık peşin ödeme işlendi!`, "success");
+      setActiveModal(null);
+      setAdminMultiApt(null);
+      fetchAllData();
+    }
+  }
+
+  async function handleCreateExtraCharge(e: React.FormEvent) {
+    e.preventDefault();
+    const rawVal = parseFloat(chargeTotalAmount);
+    if (isNaN(rawVal) || rawVal <= 0) return;
+    const perAptAmount = chargeMode === "split" ? Math.ceil(rawVal / 28) : rawVal;
+    const today = new Date().toLocaleDateString("tr-TR");
+    const approvedList = profiles.filter((p) => p.is_approved);
+    if (approvedList.length === 0) {
+      showToast("Borçlandırılacak onaylı daire bulunamadı.", "warning");
+      return;
+    }
+    const rows = approvedList.map((u) => ({
+      user_id: u.id,
+      apartment_no: u.apartment_no,
+      title: chargeTitle,
+      amount: perAptAmount,
+      status: "pending",
+      created_date: today,
+    }));
+    const { error } = await supabase.from("extra_charges").insert(rows);
+    if (!error) {
+      showToast(`"${chargeTitle}" için daire başı ₺${perAptAmount.toLocaleString("tr-TR")} borç tanımlandı!`, "success");
+      setChargeTitle("");
+      setChargeTotalAmount("");
+      setActiveModal(null);
+      fetchAllData();
+    }
+  }
+
+  async function handleExtraReceiptUpload(e: React.ChangeEvent<HTMLInputElement>, chargeId: number) {
+    if (!e.target.files || e.target.files.length === 0 || !currentUser) return;
+    const file = e.target.files[0];
+    setUploadingExtraId(chargeId);
+    const fileName = `${currentUser.id}_extra_${chargeId}_${Date.now()}.${file.name.split(".").pop()}`;
+    const { error: uploadError } = await supabase.storage.from("dekontlar").upload(fileName, file);
+    if (!uploadError) {
+      const { data: urlData } = supabase.storage.from("dekontlar").getPublicUrl(fileName);
+      await supabase.from("extra_charges").update({ status: "review", receipt_url: urlData.publicUrl }).eq("id", chargeId);
+      showToast("Ek masraf dekontunuz yüklendi!", "success");
+      fetchAllData();
+    }
+    setUploadingExtraId(null);
+  }
+
+  async function markExtraChargePaid(chargeId: number) {
+    const today = new Date().toLocaleDateString("tr-TR");
+    const { error } = await supabase.from("extra_charges").update({ status: "paid", payment_date: today }).eq("id", chargeId);
+    if (!error) {
+      showToast("Ek masraf ödemesi onaylandı!", "success");
+      fetchAllData();
+    }
+  }
+
+  async function revertExtraChargePaid(charge: ExtraCharge) {
+    const { error } = await supabase.from("extra_charges").update({ status: charge.receipt_url ? "review" : "pending", payment_date: null }).eq("id", charge.id);
+    if (!error) {
+      showToast("Ek masraf ödemesi geri alındı!", "warning");
+      fetchAllData();
+    }
+  }
 
   async function handleAddExpense(e: React.FormEvent) {
     e.preventDefault();
@@ -458,7 +600,8 @@ export default function CinarApartmaniPortal() {
   const paidCount = periodDues.filter((d) => d.status === "paid").length;
   const aidatPercentage = Math.round((paidCount / 28) * 100);
   const openIssuesCount = issues.filter((i) => i.status !== "resolved").length;
-  const totalIncome = monthlyDues.filter((d) => d.status === "paid").length * 1500;
+  const extraIncome = extraCharges.filter((c) => c.status === "paid").reduce((acc, cur) => acc + Number(cur.amount), 0);
+  const totalIncome = monthlyDues.filter((d) => d.status === "paid").length * 1500 + extraIncome;
   const totalExpense = expenses.reduce((acc, cur) => acc + Number(cur.amount), 0);
   const kasaBakiye = totalIncome - totalExpense;
   const myPeriodDue = periodDues.find((d) => d.user_id === currentUser.id);
@@ -589,6 +732,32 @@ export default function CinarApartmaniPortal() {
                 </div>
               </div>
             )}
+            {!isAdmin && extraCharges.filter((c) => c.user_id === currentUser.id).length > 0 && (
+              <div className="bg-white rounded-2xl border-2 border-indigo-200 p-5 shadow-sm space-y-3">
+                <h3 className="text-sm font-bold text-indigo-900 flex items-center gap-2">
+                  <i className="fa-solid fa-hammer text-indigo-600"></i> Ek Masraf ve Demirbaş Ödemeleriniz
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {extraCharges.filter((c) => c.user_id === currentUser.id).map((ch) => (
+                    <div key={ch.id} className="p-3.5 rounded-xl bg-indigo-50/50 border border-indigo-100 flex items-center justify-between gap-3">
+                      <div>
+                        <div className="font-bold text-slate-900 text-xs">{ch.title}</div>
+                        <div className="text-sm font-black text-indigo-700 mt-0.5">₺{Number(ch.amount).toLocaleString("tr-TR")}</div>
+                        <div className="text-[10px] text-slate-500 mt-0.5">
+                          Durum: <strong>{ch.status === "paid" ? `Ödendi (${ch.payment_date})` : ch.status === "review" ? "Dekont İnceleniyor" : "Ödenmedi"}</strong>
+                        </div>
+                      </div>
+                      {ch.status !== "paid" && (
+                        <label className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-lg text-[11px] font-bold cursor-pointer shadow-sm shrink-0">
+                          {uploadingExtraId === ch.id ? "Yükleniyor..." : "Dekont Yükle"}
+                          <input type="file" accept="image/*,.pdf" disabled={uploadingExtraId === ch.id} onChange={(e) => handleExtraReceiptUpload(e, ch.id)} className="hidden" />
+                        </label>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm hover:shadow-md transition">
@@ -653,6 +822,10 @@ export default function CinarApartmaniPortal() {
                     <button onClick={() => setActiveModal("announcement")} className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm">
                       <i className="fa-solid fa-bullhorn"></i> Duyuru Yayınla
                     </button>
+                      <button onClick={() => setActiveModal("extraCharge")} className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm">
+                      <i className="fa-solid fa-hammer"></i> + Ek Masraf / Demirbaş Dağıt
+                    </button>
+
                   </>
                 )}
                 {!isAdmin && myStatus !== "paid" && (
@@ -839,16 +1012,42 @@ export default function CinarApartmaniPortal() {
                       )}
 
                       {dueRecord?.receipt_url && (isAdmin || apt.id === currentUser.id) && (
-                        <a href={dueRecord.receipt_url} target="_blank" rel="noreferrer" className="block text-center text-[11px] font-bold text-brand-700 bg-brand-50 hover:bg-brand-100 py-1 rounded-lg border border-brand-100 transition">
+                      <a href={dueRecord.receipt_url} target="_blank" rel="noreferrer" className="block text-center text-[11px] font-bold text-brand-700 bg-brand-50 hover:bg-brand-100 py-1 rounded-lg border border-brand-100 transition">
                           <i className="fa-solid fa-file-invoice mr-1"></i> Dekontu Görüntüle
                         </a>
                       )}
+                      {extraCharges.filter((c) => c.user_id === apt.id).map((ch) => (
+                        <div key={ch.id} className="p-2 rounded-lg bg-indigo-50/70 border border-indigo-100 text-[10px] space-y-1">
+                          <div className="flex justify-between font-bold text-indigo-900">
+                            <span className="truncate">{ch.title}</span>
+                            <span>₺{Number(ch.amount).toLocaleString("tr-TR")}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-1">
+                            <span className={ch.status === "paid" ? "text-emerald-700 font-bold" : ch.status === "review" ? "text-amber-700 font-bold" : "text-rose-600 font-bold"}>
+                              {ch.status === "paid" ? `Ödendi (${ch.payment_date})` : ch.status === "review" ? "Dekont Var" : "Borçlu"}
+                            </span>
+                            {ch.receipt_url && (isAdmin || apt.id === currentUser.id) && (
+                              <a href={ch.receipt_url} target="_blank" rel="noreferrer" className="text-brand-700 underline font-bold">Dekont</a>
+                            )}
+                            {isAdmin && ch.status !== "paid" && (
+                              <button onClick={() => markExtraChargePaid(ch.id)} className="bg-indigo-600 text-white px-1.5 py-0.5 rounded font-bold">Onayla</button>
+                            )}
+                            {isAdmin && ch.status === "paid" && (
+                              <button onClick={() => revertExtraChargePaid(ch)} className="text-rose-600 underline font-bold">Geri Al</button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
 
                       {isAdmin && (
                         <div className="pt-1.5 border-t border-slate-100 flex gap-1">
                           <button onClick={() => openEditUserModal(apt)} className="flex-1 text-[10px] font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 py-1 rounded transition">
                             <i className="fa-solid fa-pen mr-1"></i> Düzenle
                           </button>
+                            <button onClick={() => { setAdminMultiApt(apt); setAdminSelectedPeriods([selectedPeriod]); setActiveModal("adminMultiPay"); }} className="flex-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 py-1 rounded transition">
+                            Çoklu Ay
+                          </button>
+
                           {apt.id !== currentUser.id && (
                             <>
                               <button onClick={() => toggleAdminRole(apt)} className="flex-1 text-[10px] font-bold text-sky-700 bg-sky-50 hover:bg-sky-100 py-1 rounded transition">
@@ -1039,30 +1238,100 @@ export default function CinarApartmaniPortal() {
 
       {activeModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 flex items-center justify-center p-4">
-          {activeModal === "receipt" && (
+            {activeModal === "receipt" && (
             <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-md border border-slate-200 space-y-4">
               <div className="flex justify-between items-center pb-3 border-b border-slate-100">
-                <h3 className="font-bold text-slate-900 text-base">Aidat Dekontu Yükle</h3>
+                <h3 className="font-bold text-slate-900 text-base">Aidat Dekontu Yükle (Tekli / Çoklu Ay)</h3>
                 <button onClick={() => setActiveModal(null)} className="text-slate-400 hover:text-slate-600"><i className="fa-solid fa-xmark text-lg"></i></button>
               </div>
               <div className="space-y-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Daire ve Dönem Bilgisi</label>
-                  <div className="w-full bg-slate-100 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700">
-                    Daire {currentUser.apartment_no} ({currentUser.full_name}) • {PERIODS.find((p) => p.value === selectedPeriod)?.label} (₺1.500)
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Ödeme Yapılacak Ayları Seçin:</label>
+                  <div className="grid grid-cols-3 gap-1.5 max-h-36 overflow-y-auto p-1">
+                    {PERIODS.map((p) => {
+                      const checked = selectedPeriodsForReceipt.includes(p.value);
+                      return (
+                        <button type="button" key={p.value} onClick={() => togglePeriodSelection(p.value, selectedPeriodsForReceipt, setSelectedPeriodsForReceipt)} className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border text-left transition ${checked ? "bg-brand-600 text-white border-brand-600" : "bg-slate-50 text-slate-700 border-slate-200"}`}>
+                          {checked ? "☑ " : "☐ "}{p.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex justify-between items-center text-xs">
+                  <span className="font-semibold text-emerald-900">Seçilen {selectedPeriodsForReceipt.length} Ay Toplamı:</span>
+                  <span className="text-base font-black text-emerald-700">₺{(selectedPeriodsForReceipt.length * 1500).toLocaleString("tr-TR")}</span>
+                </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Dekont Görseli / PDF</label>
-                  <label className="block border-2 border-dashed border-slate-200 hover:border-brand-500 rounded-xl p-5 text-center cursor-pointer bg-slate-50 transition">
-                    <i className="fa-solid fa-cloud-arrow-up text-2xl text-slate-400 mb-2"></i>
-                    <p className="text-xs text-slate-600 font-medium">{uploading ? "Dekont Yükleniyor..." : "Fotoğraf veya PDF Seçmek İçin Tıklayın"}</p>
-                    <p className="text-[10px] text-slate-400 mt-1">JPG, PNG veya PDF (Maks 5MB)</p>
-                    <input type="file" accept="image/*,.pdf" disabled={uploading} onChange={async (e) => { await handleReceiptUpload(e, selectedPeriod); setActiveModal(null); }} className="hidden" />
+                  <label className="block border-2 border-dashed border-slate-200 hover:border-brand-500 rounded-xl p-4 text-center cursor-pointer bg-slate-50 transition">
+                    <i className="fa-solid fa-cloud-arrow-up text-2xl text-slate-400 mb-1"></i>
+                    <p className="text-xs text-slate-600 font-medium">{uploading ? "Dekont Yükleniyor..." : "Dekont Görseli veya PDF Seçin"}</p>
+                    <input type="file" accept="image/*,.pdf" disabled={uploading} onChange={handleMultiPeriodReceiptUpload} className="hidden" />
                   </label>
                 </div>
               </div>
             </div>
+          )}
+          {activeModal === "extraCharge" && (
+            <form onSubmit={handleCreateExtraCharge} className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-md border border-slate-200 space-y-3">
+              <div className="flex justify-between items-center pb-3 border-b border-slate-100">
+                <h3 className="font-bold text-slate-900 text-base">Ek Masraf / Demirbaş Borçlandır</h3>
+                <button type="button" onClick={() => setActiveModal(null)} className="text-slate-400 hover:text-slate-600"><i className="fa-solid fa-xmark text-lg"></i></button>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Masraf / Demirbaş Açıklaması</label>
+                <input required value={chargeTitle} onChange={(e) => setChargeTitle(e.target.value)} placeholder="Örn: Giriş Kapısı Tamiri" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs" />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Dağıtım Şekli</label>
+                  <select value={chargeMode} onChange={(e) => setChargeMode(e.target.value as "split" | "fixed")} className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs">
+                    <option value="split">Toplam Tutarı 28 Daireye Böl</option>
+                    <option value="fixed">Daire Başı Sabit Tutar Gir</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">{chargeMode === "split" ? "Toplam Masraf (TL)" : "Daire Başı Tutar (TL)"}</label>
+                  <input required type="number" value={chargeTotalAmount} onChange={(e) => setChargeTotalAmount(e.target.value)} placeholder="Örn: 12000" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs" />
+                </div>
+              </div>
+              {chargeTotalAmount && Number(chargeTotalAmount) > 0 && (
+                <div className="p-2.5 bg-indigo-50 border border-indigo-100 rounded-xl text-xs text-indigo-900 font-semibold">
+                  Daire Başına Düşecek Tutar: <strong>₺{(chargeMode === "split" ? Math.ceil(Number(chargeTotalAmount) / 28) : Number(chargeTotalAmount)).toLocaleString("tr-TR")}</strong>
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setActiveModal(null)} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">İptal</button>
+                <button type="submit" className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-xl text-xs font-bold shadow-md">28 Daireye Borç Yansıt</button>
+              </div>
+            </form>
+          )}
+
+          {activeModal === "adminMultiPay" && adminMultiApt && (
+            <form onSubmit={handleAdminMultiPay} className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-md border border-slate-200 space-y-3">
+              <div className="flex justify-between items-center pb-3 border-b border-slate-100">
+                <h3 className="font-bold text-slate-900 text-base">Peşin Çoklu Ay Ödeme İşle (Daire {adminMultiApt.apartment_no})</h3>
+                <button type="button" onClick={() => setActiveModal(null)} className="text-slate-400 hover:text-slate-600"><i className="fa-solid fa-xmark text-lg"></i></button>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {PERIODS.map((p) => {
+                  const checked = adminSelectedPeriods.includes(p.value);
+                  return (
+                    <button type="button" key={p.value} onClick={() => togglePeriodSelection(p.value, adminSelectedPeriods, setAdminSelectedPeriods)} className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border text-left ${checked ? "bg-emerald-600 text-white border-emerald-600" : "bg-slate-50 text-slate-700 border-slate-200"}`}>
+                      {checked ? "☑ " : "☐ "}{p.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex justify-between items-center text-xs">
+                <span className="font-semibold text-emerald-900">Toplam Tahsilat ({adminSelectedPeriods.length} Ay):</span>
+                <span className="text-base font-black text-emerald-700">₺{(adminSelectedPeriods.length * 1500).toLocaleString("tr-TR")}</span>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setActiveModal(null)} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">İptal</button>
+                <button type="submit" className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-xl text-xs font-bold shadow-md">Seçili Ayları Ödendi Yap</button>
+              </div>
+            </form>
           )}
 
           {activeModal === "editUser" && editingUser && (
