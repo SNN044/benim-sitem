@@ -85,6 +85,14 @@ export default function CinarApartmaniPortal() {
   const [uploadingExtraId, setUploadingExtraId] = useState<number | null>(null);
   const [selectedChargeUserIds, setSelectedChargeUserIds] = useState<string[]>([]);
   const [extraFilter, setExtraFilter] = useState("all");
+    const [bankInfo, setBankInfo] = useState({
+    iban: "xxx",
+    account_holder: "xxx",
+    bank_name: "xxx",
+    branch_code: "xxx",
+    account_number: "xxx",
+  });
+  const [isEditingBank, setIsEditingBank] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [activeModal, setActiveModal] = useState<string | null>(null);
@@ -147,13 +155,14 @@ export default function CinarApartmaniPortal() {
   }
 
   async function fetchAllData() {
-    const [profRes, duesRes, expRes, issRes, ancRes, extRes] = await Promise.all([
+    const [profRes, duesRes, expRes, issRes, ancRes, extRes, bankRes] = await Promise.all([
       supabase.from("profiles").select("*").order("apartment_no", { ascending: true }),
       supabase.from("monthly_dues").select("*"),
       supabase.from("expenses").select("*").order("id", { ascending: false }),
       supabase.from("issues").select("*").order("id", { ascending: false }),
       supabase.from("announcements").select("*").order("id", { ascending: false }),
       supabase.from("extra_charges").select("*").order("id", { ascending: false }),
+      supabase.from("bank_settings").select("*").eq("id", 1).single(),
     ]);
     if (profRes.data) setProfiles(profRes.data);
     if (duesRes.data) setMonthlyDues(duesRes.data);
@@ -161,7 +170,27 @@ export default function CinarApartmaniPortal() {
     if (issRes.data) setIssues(issRes.data);
     if (ancRes.data) setAnnouncements(ancRes.data);
     if (extRes.data) setExtraCharges(extRes.data);
+    if (bankRes.data) setBankInfo(bankRes.data);
   }
+  async function handleSaveBankInfo(e: React.FormEvent) {
+    e.preventDefault();
+    const { error } = await supabase
+      .from("bank_settings")
+      .upsert({ id: 1, ...bankInfo }, { onConflict: "id" });
+    if (!error) {
+      showToast("IBAN ve Banka bilgileri güncellendi!", "success");
+      setIsEditingBank(false);
+      fetchAllData();
+    } else {
+      showToast("Kayıt hatası: " + error.message, "warning");
+    }
+  }
+
+  function copyToClipboard(label: string, text: string) {
+    navigator.clipboard.writeText(text);
+    showToast(`${label} panoya kopyalandı!`, "success");
+  }
+
   async function handlePasswordResetRequest(e: React.FormEvent) {
     e.preventDefault();
     setAuthLoading(true);
@@ -858,6 +887,20 @@ export default function CinarApartmaniPortal() {
                   <i className="fa-solid fa-circle-exclamation"></i> Arıza Bildir
                 </button>
               </div>
+                          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-sky-50 border border-sky-100 text-sky-600 flex items-center justify-center">
+                  <i className="fa-solid fa-building-columns"></i>
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold text-slate-900">Aidat & Ek Masraf Ödeme Hesabı</h4>
+                  <p className="text-[11px] text-slate-500">Apartman resmi IBAN ve banka hesap bilgilerini görüntüleyin veya kopyalayın.</p>
+                </div>
+              </div>
+              <button onClick={() => { setIsEditingBank(false); setActiveModal("bankInfo"); }} className="bg-sky-600 hover:bg-sky-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition shadow-sm shrink-0">
+                IBAN ve Banka Bilgileri
+              </button>
+            </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -1356,6 +1399,92 @@ export default function CinarApartmaniPortal() {
 
       {activeModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 flex items-center justify-center p-4">
+                    {activeModal === "bankInfo" && (
+            <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-lg border border-slate-200 space-y-4">
+              <div className="flex justify-between items-center pb-3 border-b border-slate-100">
+                <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                  <i className="fa-solid fa-building-columns text-sky-600"></i> IBAN ve Banka Bilgileri
+                </h3>
+                <button type="button" onClick={() => setActiveModal(null)} className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-600 font-bold">
+                  ✕
+                </button>
+              </div>
+
+              {!isEditingBank ? (
+                <div className="space-y-3">
+                  {[
+                    { label: "IBAN", value: bankInfo.iban },
+                    { label: "Alıcı Adı", value: bankInfo.account_holder },
+                    { label: "Banka", value: bankInfo.bank_name },
+                    { label: "Şube Kodu", value: bankInfo.branch_code },
+                    { label: "Hesap No", value: bankInfo.account_number },
+                  ].map((item) => (
+                    <div key={item.label} className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-semibold text-slate-500">{item.label}</div>
+                        <div className="text-xs sm:text-sm font-bold text-slate-900 break-all mt-0.5">{item.value}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(item.label, item.value)}
+                        className="px-3 py-1.5 rounded-lg bg-white hover:bg-sky-50 text-sky-700 border border-slate-200 text-xs font-bold shrink-0 shadow-sm transition"
+                      >
+                        Kopyala
+                      </button>
+                    </div>
+                  ))}
+
+                  <div className="flex flex-col sm:flex-row gap-2 pt-2">
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingBank(true)}
+                        className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition shadow-sm"
+                      >
+                        Bilgileri Düzenle (Yönetici)
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setActiveModal(null)}
+                      className="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition"
+                    >
+                      Kapat / Çıkış
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <form onSubmit={handleSaveBankInfo} className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">IBAN</label>
+                    <input required value={bankInfo.iban} onChange={(e) => setBankInfo({ ...bankInfo, iban: e.target.value })} placeholder="TR00 0000..." className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Alıcı Adı</label>
+                    <input required value={bankInfo.account_holder} onChange={(e) => setBankInfo({ ...bankInfo, account_holder: e.target.value })} placeholder="Çınar Apartmanı Yönetimi" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs" />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Banka</label>
+                      <input required value={bankInfo.bank_name} onChange={(e) => setBankInfo({ ...bankInfo, bank_name: e.target.value })} placeholder="Banka Adı" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Şube Kodu</label>
+                      <input required value={bankInfo.branch_code} onChange={(e) => setBankInfo({ ...bankInfo, branch_code: e.target.value })} placeholder="Şube Kodu" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Hesap No</label>
+                      <input required value={bankInfo.account_number} onChange={(e) => setBankInfo({ ...bankInfo, account_number: e.target.value })} placeholder="Hesap No" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs" />
+                    </div>
+                  </div>
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button type="button" onClick={() => setIsEditingBank(false)} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">Vazgeç</button>
+                    <button type="submit" className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-xl text-xs font-bold shadow-md">Bilgileri Kaydet</button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
                       {activeModal === "receipt" && (
             <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-md border border-slate-200 space-y-4">
               <div className="flex justify-between items-center pb-3 border-b border-slate-100">
