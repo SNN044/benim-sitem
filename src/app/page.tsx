@@ -722,10 +722,10 @@ export default function CinarApartmaniPortal() {
             <div onClick={() => setActiveTab("profile")} className="w-9 h-9 rounded-full bg-slate-200 border border-slate-300 flex items-center justify-center text-slate-600 font-bold text-sm shadow-inner cursor-pointer">
               {currentUser.full_name.charAt(0)}
             </div>
-                    <button onClick={handleLogout} title="Çıkış Yap" className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 flex items-center gap-1.5 text-xs font-bold transition">
-           <i className="fa-solid fa-right-from-bracket"></i>
-           <span className="hidden sm:inline">Çıkış</span>
-         </button>
+            <button onClick={handleLogout} title="Çıkış Yap" className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 flex items-center gap-1 text-xs font-bold transition shrink-0">
+              <span>⎋</span>
+              <span>Çıkış</span>
+            </button>
           </div>
         </div>
       </nav>
