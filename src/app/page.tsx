@@ -1241,16 +1241,17 @@ export default function CinarApartmaniPortal() {
                             <span className={`text-[11px] font-bold px-2.5 py-1 rounded-lg ${isReview ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-700"}`}>
                               {isReview ? "🟡 Dekont Var" : "🔴 Borçlu"}
                             </span>
-                            {isAdmin ? (
-                              <button onClick={() => markExtraChargePaid(ch.id)} className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-sm">
-                                Ödendi Yap
-                              </button>
-                            ) : (
-                              <label className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer shadow-sm">
+                            <div className="flex items-center gap-1.5">
+                              <label className="bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold px-2.5 py-1.5 rounded-lg cursor-pointer shadow-sm">
                                 {uploadingExtraId === ch.id ? "Yükleniyor..." : "Dekont Yükle"}
                                 <input type="file" accept="image/*,.pdf" disabled={uploadingExtraId === ch.id} onChange={(e) => handleExtraReceiptUpload(e, ch.id)} className="hidden" />
                               </label>
-                            )}
+                              {isAdmin && (
+                                <button onClick={() => markExtraChargePaid(ch.id)} className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold px-2.5 py-1.5 rounded-lg shadow-sm">
+                                  Ödendi Yap
+                                </button>
+                              )}
+                            </div>
                           </div>
                         )}
 
