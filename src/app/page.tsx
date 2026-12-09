@@ -120,6 +120,30 @@ export default function CinarApartmaniPortal() {
     setToast({ msg, type });
     setTimeout(() => setToast(null), 4000);
   };
+  function validateReceiptFile(file: File): boolean {
+    const allowedTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "application/pdf"];
+    if (!allowedTypes.includes(file.type)) {
+      showToast("Geçersiz dosya formatı! Sadece JPG, PNG, WEBP veya PDF yükleyebilirsiniz.", "warning");
+      return false;
+    }
+    const maxSizeMB = 5;
+    if (file.size > maxSizeMB * 1024 * 1024) {
+      showToast(`Dosya boyutu çok büyük! Maksimum ${maxSizeMB} MB yükleyebilirsiniz.`, "warning");
+      return false;
+    }
+    return true;
+  }
+
+  function sanitizeFileName(text: string): string {
+    return text
+      .replace(/ğ/g, "g").replace(/Ğ/g, "G")
+      .replace(/ü/g, "u").replace(/Ü/g, "U")
+      .replace(/ş/g, "s").replace(/Ş/g, "S")
+      .replace(/ı/g, "i").replace(/İ/g, "I")
+      .replace(/ö/g, "o").replace(/Ö/g, "O")
+      .replace(/ç/g, "c").replace(/Ç/g, "C")
+      .replace(/[^a-zA-Z0-9_-]/g, "_");
+  }
 
   useEffect(() => {
     checkSession();
@@ -386,11 +410,19 @@ export default function CinarApartmaniPortal() {
   async function handleMultiPeriodReceiptUpload(e: React.ChangeEvent<HTMLInputElement>) {
     if (!e.target.files || e.target.files.length === 0 || !currentUser) return;
     const file = e.target.files[0];
+    if (!validateReceiptFile(file)) {
+      e.target.value = "";
+      return;
+    }
+
     const targetUserId = receiptTargetApt ? receiptTargetApt.user_id : currentUser.id;
     const targetAptNo = receiptTargetApt ? receiptTargetApt.apartment_no : currentUser.apartment_no;
+    const targetName = sanitizeFileName(receiptTargetApt ? receiptTargetApt.full_name : currentUser.full_name);
+    const periodsTag = selectedPeriodsForReceipt.join("_");
+    const ext = file.name.split(".").pop();
 
     setUploading(true);
-    const fileName = `daire_${targetAptNo}_multi_${Date.now()}.${file.name.split(".").pop()}`;
+    const fileName = `Aidat_Arsivi/Daire_${targetAptNo}_${targetName}_${periodsTag}_${Date.now()}.${ext}`;
     const { error: uploadError } = await supabase.storage.from("dekontlar").upload(fileName, file);
     if (uploadError) {
       showToast("Dekont yükleme hatası: " + uploadError.message, "warning");
@@ -408,14 +440,13 @@ export default function CinarApartmaniPortal() {
     }));
     const { error: dbError } = await supabase.from("monthly_dues").upsert(rows, { onConflict: "apartment_no,period" });
     if (!dbError) {
-      showToast(`Daire ${targetAptNo} için ${selectedPeriodsForReceipt.length} aylık dekont yüklendi!`, "success");
+      showToast(`Daire ${targetAptNo} (${targetName}) için ${selectedPeriodsForReceipt.length} aylık dekont arşivlendi!`, "success");
       setActiveModal(null);
       setReceiptTargetApt(null);
       fetchAllData();
     }
     setUploading(false);
   }
-
 
   async function handleAdminMultiPay(e: React.FormEvent) {
     e.preventDefault();
@@ -484,21 +515,32 @@ export default function CinarApartmaniPortal() {
   }
 
 
-  async function handleExtraReceiptUpload(e: React.ChangeEvent<HTMLInputElement>, chargeId: number) {
+ async function handleExtraReceiptUpload(e: React.ChangeEvent<HTMLInputElement>, chargeId: number) {
     if (!e.target.files || e.target.files.length === 0 || !currentUser) return;
     const file = e.target.files[0];
+    if (!validateReceiptFile(file)) {
+      e.target.value = "";
+      return;
+    }
+
+    const chargeItem = extraCharges.find((c) => c.id === chargeId);
+    const owner = profiles.find((p) => p.id === chargeItem?.user_id);
+    const aptNo = chargeItem?.apartment_no || currentUser.apartment_no;
+    const ownerName = sanitizeFileName(owner?.full_name || currentUser.full_name);
+    const titleTag = sanitizeFileName(chargeItem?.title || "Ek_Masraf");
+    const ext = file.name.split(".").pop();
+
     setUploadingExtraId(chargeId);
-    const fileName = `${currentUser.id}_extra_${chargeId}_${Date.now()}.${file.name.split(".").pop()}`;
+    const fileName = `Ek_Masraf_Arsivi/Daire_${aptNo}_${ownerName}_${titleTag}_${Date.now()}.${ext}`;
     const { error: uploadError } = await supabase.storage.from("dekontlar").upload(fileName, file);
     if (!uploadError) {
       const { data: urlData } = supabase.storage.from("dekontlar").getPublicUrl(fileName);
       await supabase.from("extra_charges").update({ status: "review", receipt_url: urlData.publicUrl }).eq("id", chargeId);
-      showToast("Ek masraf dekontunuz yüklendi!", "success");
+      showToast(`Daire ${aptNo} (${ownerName}) ek masraf dekontu arşivlendi!`, "success");
       fetchAllData();
     }
     setUploadingExtraId(null);
   }
-
   async function markExtraChargePaid(chargeId: number) {
     const today = new Date().toLocaleDateString("tr-TR");
     const { error } = await supabase.from("extra_charges").update({ status: "paid", payment_date: today }).eq("id", chargeId);
