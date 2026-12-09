@@ -307,21 +307,19 @@ export default function CinarApartmaniPortal() {
     const today = new Date().toLocaleDateString("tr-TR");
     const { error } = await supabase.from("monthly_dues").upsert(
       { user_id: apt.id, apartment_no: apt.apartment_no, period, amount: 1500, status: "paid", payment_date: today },
-      { onConflict: "user_id,period" }
+      { onConflict: "apartment_no,period" }
     );
     if (!error) {
       const periodLabel = PERIODS.find((p) => p.value === period)?.label || period;
       try {
         await emailjs.send(
           "service_3948271",
-          "template_e7av8az",
+          "BURAYA_2_TEMPLATE_ID_YAZIN",
           { to_email: apt.email, to_name: apt.full_name, apartment_no: apt.apartment_no, period: periodLabel },
           "D1VycJLPlokqLhW4R"
         );
-        showToast(`Daire ${apt.apartment_no} (${periodLabel}) ödendi yapıldı ve makbuz maili gönderildi!`, "success");
-      } catch {
-        showToast(`Daire ${apt.apartment_no} (${periodLabel}) aidatı ödendi yapıldı!`, "success");
-      }
+      } catch {}
+      showToast(`Daire ${apt.apartment_no} (${periodLabel}) aidatı ödendi yapıldı!`, "success");
       fetchAllData();
     }
   }
@@ -353,8 +351,15 @@ export default function CinarApartmaniPortal() {
   }
 
   async function revertPeriodPayment(apt: Profile, period: string, hasReceipt: boolean) {
-    const { error } = await supabase.from("monthly_dues").update({ status: hasReceipt ? "review" : "pending", payment_date: null }).eq("user_id", apt.id).eq("period", period);
-    if (!error) { showToast(`Daire ${apt.apartment_no} (${period}) ödemesi geri alındı!`, "warning"); fetchAllData(); }
+    const { error } = await supabase
+      .from("monthly_dues")
+      .update({ status: hasReceipt ? "review" : "pending", payment_date: null })
+      .eq("apartment_no", apt.apartment_no)
+      .eq("period", period);
+    if (!error) {
+      showToast(`Daire ${apt.apartment_no} (${period}) ödemesi geri alındı!`, "warning");
+      fetchAllData();
+    }
   }
 
   async function handleReceiptUpload(e: React.ChangeEvent<HTMLInputElement>, period: string) {
@@ -397,7 +402,7 @@ export default function CinarApartmaniPortal() {
       status: "review",
       receipt_url: urlData.publicUrl,
     }));
-    const { error: dbError } = await supabase.from("monthly_dues").upsert(rows, { onConflict: "user_id,period" });
+    const { error: dbError } = await supabase.from("monthly_dues").upsert(rows, { onConflict: "apartment_no,period" });
     if (!dbError) {
       showToast(`${selectedPeriodsForReceipt.length} aylık dekontunuz yüklendi! Yönetici onayı bekleniyor.`, "success");
       setActiveModal(null);
@@ -418,7 +423,7 @@ export default function CinarApartmaniPortal() {
       status: "paid",
       payment_date: today,
     }));
-    const { error } = await supabase.from("monthly_dues").upsert(rows, { onConflict: "user_id,period" });
+    const { error } = await supabase.from("monthly_dues").upsert(rows, { onConflict: "apartment_no,period" });
     if (!error) {
       showToast(`Daire ${adminMultiApt.apartment_no} için ${adminSelectedPeriods.length} aylık peşin ödeme işlendi!`, "success");
       setActiveModal(null);
@@ -651,15 +656,22 @@ export default function CinarApartmaniPortal() {
   const totalIncome = monthlyDues.filter((d) => d.status === "paid").length * 1500 + extraIncome;
   const totalExpense = expenses.reduce((acc, cur) => acc + Number(cur.amount), 0);
   const kasaBakiye = totalIncome - totalExpense;
-  const myPeriodDue = periodDues.find((d) => d.user_id === currentUser.id);
+   const myPeriodDue = periodDues.find((d) => d.apartment_no === currentUser.apartment_no);
   const myStatus = myPeriodDue?.status || "pending";
-
-  const filteredApartments = approvedProfiles.filter((apt) => {
-    const aptStatus = periodDues.find((d) => d.user_id === apt.id)?.status || "pending";
-    const matchesSearch = apt.apartment_no.toString().includes(searchTerm) || apt.full_name.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter === "all" || aptStatus === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
+  const uniqueAptNumbers = Array.from(new Set(approvedProfiles.map((p) => p.apartment_no))).sort((a, b) => a - b);
+ const filteredApartments = uniqueAptNumbers
+    .map((aptNo) => {
+      const members = approvedProfiles.filter((p) => p.apartment_no === aptNo);
+      return { primary: members[0], members };
+    })
+    .filter(({ primary, members }) => {
+      const aptStatus = periodDues.find((d) => d.apartment_no === primary.apartment_no)?.status || "pending";
+      const matchesSearch =
+        primary.apartment_no.toString().includes(searchTerm) ||
+        members.some((m) => m.full_name.toLowerCase().includes(searchTerm.toLowerCase()));
+      const matchesStatus = statusFilter === "all" || aptStatus === statusFilter;
+      return matchesSearch && matchesStatus;
+    });
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -1015,8 +1027,8 @@ export default function CinarApartmaniPortal() {
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-              {filteredApartments.map((apt) => {
-                const dueRecord = periodDues.find((d) => d.user_id === apt.id);
+              {filteredApartments.map(({ primary: apt, members }) => {
+                const dueRecord = periodDues.find((d) => d.apartment_no === apt.apartment_no);
                 const aptStatus = dueRecord?.status || "pending";
                 const isPaid = aptStatus === "paid";
                 const isReview = aptStatus === "review";
@@ -1031,9 +1043,29 @@ export default function CinarApartmaniPortal() {
                           <span className="text-[10px] font-semibold text-slate-400">Kat {apt.floor}</span>
                         </div>
                       </div>
-                      <div className="mt-3">
-                        <h4 className="font-bold text-slate-800 text-sm truncate">{apt.full_name}</h4>
-                        <p className="text-[11px] text-slate-500">{apt.phone}</p>
+                      <div className="mt-3 space-y-2">
+                        {members.map((member) => (
+                          <div key={member.id} className="p-2 rounded-lg bg-slate-50 border border-slate-100">
+                            <div className="flex items-center justify-between gap-1">
+                              <h4 className="font-bold text-slate-800 text-xs truncate">{member.full_name}</h4>
+                              {member.role === "admin" && <span className="text-[9px] font-bold bg-sky-100 text-sky-800 px-1.5 rounded">Yönetici</span>}
+                            </div>
+                            <p className="text-[11px] text-slate-500">{member.phone}</p>
+                            {isAdmin && (
+                              <div className="flex gap-1 mt-1.5 pt-1 border-t border-slate-200/70">
+                                <button onClick={() => openEditUserModal(member)} className="text-[10px] font-bold text-slate-700 bg-white border px-2 py-0.5 rounded">Düzenle</button>
+                                {member.id !== currentUser.id && (
+                                  <>
+                                    <button onClick={() => toggleAdminRole(member)} className="text-[10px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded">
+                                      {member.role === "admin" ? "Yetki Al" : "Yönetici"}
+                                    </button>
+                                    <button onClick={() => deleteUserCompletely(member)} className="text-[10px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded">Sil</button>
+                                  </>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        ))}
                       </div>
                       <div className="mt-3 pt-2 border-t border-dashed border-slate-200 flex items-center justify-between">
                         <span className="text-xs text-slate-500">Aidat:</span>
