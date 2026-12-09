@@ -386,6 +386,42 @@ export default function CinarApartmaniPortal() {
       fetchAllData();
     }
   }
+  async function deleteAidatReceipt(aptNo: number, period: string, receiptUrl: string | null) {
+    if (!confirm(`Daire ${aptNo} (${period}) için yüklenen dekontu silmek istediğinize emin misiniz?`)) return;
+    if (receiptUrl && receiptUrl.includes("/dekontlar/")) {
+      const storagePath = receiptUrl.split("/dekontlar/")[1];
+      if (storagePath) {
+        await supabase.storage.from("dekontlar").remove([decodeURIComponent(storagePath)]);
+      }
+    }
+    const { error } = await supabase
+      .from("monthly_dues")
+      .update({ status: "pending", receipt_url: null, payment_date: null })
+      .eq("apartment_no", aptNo)
+      .eq("period", period);
+    if (!error) {
+      showToast(`Daire ${aptNo} dekontu silindi. Yeniden dekont yüklenebilir.`, "warning");
+      fetchAllData();
+    }
+  }
+
+  async function deleteExtraReceipt(charge: ExtraCharge) {
+    if (!confirm("Yüklenen ek masraf dekontunu silmek istediğinize emin misiniz?")) return;
+    if (charge.receipt_url && charge.receipt_url.includes("/dekontlar/")) {
+      const storagePath = charge.receipt_url.split("/dekontlar/")[1];
+      if (storagePath) {
+        await supabase.storage.from("dekontlar").remove([decodeURIComponent(storagePath)]);
+      }
+    }
+    const { error } = await supabase
+      .from("extra_charges")
+      .update({ status: "pending", receipt_url: null, payment_date: null })
+      .eq("id", charge.id);
+    if (!error) {
+      showToast("Ek masraf dekontu silindi. Yeniden yüklenebilir.", "warning");
+      fetchAllData();
+    }
+  }
 
   async function handleReceiptUpload(e: React.ChangeEvent<HTMLInputElement>, period: string) {
     if (!e.target.files || e.target.files.length === 0 || !currentUser) return;
@@ -1165,10 +1201,21 @@ export default function CinarApartmaniPortal() {
                         </div>
                       )}
 
-                      {dueRecord?.receipt_url && (isAdmin || apt.id === currentUser.id) && (
-                      <a href={dueRecord.receipt_url} target="_blank" rel="noreferrer" className="block text-center text-[11px] font-bold text-brand-700 bg-brand-50 hover:bg-brand-100 py-1 rounded-lg border border-brand-100 transition">
-                          <i className="fa-solid fa-file-invoice mr-1"></i> Dekontu Görüntüle
-                        </a>
+                      {dueRecord?.receipt_url && (isAdmin || apt.apartment_no === currentUser.apartment_no) && (
+                        <div className="flex items-center gap-1">
+                          <a href={dueRecord.receipt_url} target="_blank" rel="noreferrer" className="flex-1 text-center text-[11px] font-bold text-brand-700 bg-brand-50 hover:bg-brand-100 py-1 rounded-lg border border-brand-100 transition">
+                            📄 Dekontu Görüntüle
+                          </a>
+                          {!isPaid && (
+                            <button
+                              onClick={() => deleteAidatReceipt(apt.apartment_no, selectedPeriod, dueRecord.receipt_url)}
+                              title="Yanlış yüklenen dekontu sil"
+                              className="px-2 py-1 text-[11px] font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition"
+                            >
+                              Sil
+                            </button>
+                          )}
+                        </div>
                       )}
                       {extraCharges.filter((c) => c.user_id === apt.id).map((ch) => (
                         <div key={ch.id} className="p-2 rounded-lg bg-indigo-50/70 border border-indigo-100 text-[10px] space-y-1">
@@ -1298,9 +1345,20 @@ export default function CinarApartmaniPortal() {
                         )}
 
                         {ch.receipt_url && (
-                          <a href={ch.receipt_url} target="_blank" rel="noreferrer" className="block text-center text-xs font-bold text-brand-700 bg-brand-50 hover:bg-brand-100 py-1.5 rounded-lg border border-brand-200">
-                            📄 Dekontu Görüntüle
-                          </a>
+                          <div className="flex items-center gap-1.5">
+                            <a href={ch.receipt_url} target="_blank" rel="noreferrer" className="flex-1 text-center text-xs font-bold text-brand-700 bg-brand-50 hover:bg-brand-100 py-1.5 rounded-lg border border-brand-200">
+                              📄 Dekontu Görüntüle
+                            </a>
+                            {!isPaid && (
+                              <button
+                                onClick={() => deleteExtraReceipt(ch)}
+                                title="Yanlış yüklenen dekontu sil"
+                                className="px-2.5 py-1.5 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg"
+                              >
+                                Sil
+                              </button>
+                            )}
+                          </div>
                         )}
 
                         {isAdmin && (
