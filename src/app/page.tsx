@@ -77,6 +77,7 @@ export default function CinarApartmaniPortal() {
   const [announcements, setAnnouncements] = useState<any[]>([]);
   const [extraCharges, setExtraCharges] = useState<ExtraCharge[]>([]);
   const [selectedPeriodsForReceipt, setSelectedPeriodsForReceipt] = useState<string[]>(["2026-12"]);
+  const [receiptTargetApt, setReceiptTargetApt] = useState<{ user_id: string; apartment_no: number; full_name: string } | null>(null);
   const [adminMultiApt, setAdminMultiApt] = useState<Profile | null>(null);
   const [adminSelectedPeriods, setAdminSelectedPeriods] = useState<string[]>([]);
   const [chargeTitle, setChargeTitle] = useState("");
@@ -385,8 +386,11 @@ export default function CinarApartmaniPortal() {
   async function handleMultiPeriodReceiptUpload(e: React.ChangeEvent<HTMLInputElement>) {
     if (!e.target.files || e.target.files.length === 0 || !currentUser) return;
     const file = e.target.files[0];
+    const targetUserId = receiptTargetApt ? receiptTargetApt.user_id : currentUser.id;
+    const targetAptNo = receiptTargetApt ? receiptTargetApt.apartment_no : currentUser.apartment_no;
+
     setUploading(true);
-    const fileName = `${currentUser.id}_multi_${Date.now()}.${file.name.split(".").pop()}`;
+    const fileName = `daire_${targetAptNo}_multi_${Date.now()}.${file.name.split(".").pop()}`;
     const { error: uploadError } = await supabase.storage.from("dekontlar").upload(fileName, file);
     if (uploadError) {
       showToast("Dekont yükleme hatası: " + uploadError.message, "warning");
@@ -395,8 +399,8 @@ export default function CinarApartmaniPortal() {
     }
     const { data: urlData } = supabase.storage.from("dekontlar").getPublicUrl(fileName);
     const rows = selectedPeriodsForReceipt.map((p) => ({
-      user_id: currentUser.id,
-      apartment_no: currentUser.apartment_no,
+      user_id: targetUserId,
+      apartment_no: targetAptNo,
       period: p,
       amount: 1500,
       status: "review",
@@ -404,12 +408,14 @@ export default function CinarApartmaniPortal() {
     }));
     const { error: dbError } = await supabase.from("monthly_dues").upsert(rows, { onConflict: "apartment_no,period" });
     if (!dbError) {
-      showToast(`${selectedPeriodsForReceipt.length} aylık dekontunuz yüklendi! Yönetici onayı bekleniyor.`, "success");
+      showToast(`Daire ${targetAptNo} için ${selectedPeriodsForReceipt.length} aylık dekont yüklendi!`, "success");
       setActiveModal(null);
+      setReceiptTargetApt(null);
       fetchAllData();
     }
     setUploading(false);
   }
+
 
   async function handleAdminMultiPay(e: React.FormEvent) {
     e.preventDefault();
@@ -760,7 +766,7 @@ export default function CinarApartmaniPortal() {
               </div>
             )}
 
-            {!isAdmin && (
+            {true && (
               <div className="bg-gradient-to-r from-brand-700 via-brand-600 to-sky-600 rounded-2xl p-6 text-white shadow-xl shadow-brand-600/15 relative overflow-hidden">
                 <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="space-y-1">
@@ -792,7 +798,7 @@ export default function CinarApartmaniPortal() {
                 </div>
               </div>
             )}
-            {!isAdmin && extraCharges.filter((c) => c.user_id === currentUser.id).length > 0 && (
+            {extraCharges.filter((c) => c.user_id === currentUser.id).length > 0 && (
               <div className="bg-white rounded-2xl border-2 border-indigo-200 p-5 shadow-sm space-y-3">
                 <h3 className="text-sm font-bold text-indigo-900 flex items-center gap-2">
                   <i className="fa-solid fa-hammer text-indigo-600"></i> Ek Masraf ve Demirbaş Ödemeleriniz
@@ -887,7 +893,7 @@ export default function CinarApartmaniPortal() {
                     </button>
                   </>
                 )}
-                {!isAdmin && myStatus !== "paid" && (
+                {myStatus !== "paid" && (
                   <button onClick={() => setActiveModal("receipt")} className="bg-brand-600 hover:bg-brand-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm">
                     <i className="fa-solid fa-file-arrow-up"></i> Dekont Yükle
                   </button>
@@ -1091,9 +1097,22 @@ export default function CinarApartmaniPortal() {
                             <i className={`fa-solid ${isReview ? "fa-clock" : "fa-circle-xmark"}`}></i> {isReview ? "Dekont Var" : "Borçlu"}
                           </span>
                           {isAdmin ? (
-                            <button onClick={() => markPeriodAsPaid(apt, selectedPeriod)} className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg transition shadow-sm">
-                              Ödendi Yap
-                            </button>
+                            <div className="flex items-center gap-1">
+                              <button
+                                onClick={() => {
+                                  setReceiptTargetApt({ user_id: apt.id, apartment_no: apt.apartment_no, full_name: apt.full_name });
+                                  setSelectedPeriodsForReceipt([selectedPeriod]);
+                                  setActiveModal("receipt");
+                                }}
+                                className="bg-sky-100 hover:bg-sky-200 text-sky-800 text-[10px] font-bold px-2 py-1 rounded-lg transition"
+                                title="Bu daire adına dekont yükle"
+                              >
+                                Dekont Yükle
+                              </button>
+                              <button onClick={() => markPeriodAsPaid(apt, selectedPeriod)} className="bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold px-2 py-1 rounded-lg transition shadow-sm">
+                                Ödendi Yap
+                              </button>
+                            </div>
                           ) : (
                             apt.id === currentUser.id && (
                               <button onClick={() => setActiveModal("receipt")} className="bg-brand-600 text-white text-[11px] font-bold px-2 py-1 rounded-lg">
@@ -1520,8 +1539,10 @@ export default function CinarApartmaniPortal() {
                       {activeModal === "receipt" && (
             <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-md border border-slate-200 space-y-4">
               <div className="flex justify-between items-center pb-3 border-b border-slate-100">
-                <h3 className="font-bold text-slate-900 text-base">Aidat Dekontu Yükle (Tekli / Çoklu Ay)</h3>
-                <button type="button" onClick={() => setActiveModal(null)} className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-600 font-bold flex items-center justify-center transition">
+                <h3 className="font-bold text-slate-900 text-base">
+                  Dekont Yükle — Daire {receiptTargetApt ? `${receiptTargetApt.apartment_no} (${receiptTargetApt.full_name})` : `${currentUser.apartment_no} (${currentUser.full_name})`}
+                </h3>
+                <button type="button" onClick={() => { setActiveModal(null); setReceiptTargetApt(null); }} className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-600 font-bold flex items-center justify-center transition">
                   ✕
                 </button>
               </div>
@@ -1550,7 +1571,7 @@ export default function CinarApartmaniPortal() {
                   </label>
                 </div>
                 <div className="flex justify-end pt-1">
-                  <button type="button" onClick={() => setActiveModal(null)} className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                <button type="button" onClick={() => { setActiveModal(null); setReceiptTargetApt(null); }} className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
                     İptal / Pencereyi Kapat
                   </button>
                 </div>
