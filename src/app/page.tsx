@@ -1449,13 +1449,20 @@ export default function CinarApartmaniPortal() {
                         </div>
                       </div>
                     </div>
-                        {exp.receipt_url && (
-                     <a href={exp.receipt_url} target="_blank" rel="noreferrer" className="text-[11px] font-bold text-brand-700 bg-brand-50 border border-brand-200 px-2.5 py-1 rounded-lg hover:bg-brand-100">
+                    
+                 <div className="flex items-center gap-2 shrink-0">
+                   {exp.receipt_url && (
+                     <a
+                       href={exp.receipt_url}
+                       target="_blank"
+                       rel="noreferrer"
+                       className="text-[11px] font-bold text-brand-700 bg-brand-50 border border-brand-200 px-2.5 py-1.5 rounded-lg hover:bg-brand-100 transition"
+                     >
                        📄 Fatura / Fiş
                      </a>
                    )}
-
-                    <span className="text-sm font-black text-rose-600">-₺{Number(exp.amount).toLocaleString("tr-TR")}</span>
+                   <span className="text-sm font-black text-rose-600">-₺{Number(exp.amount).toLocaleString("tr-TR")}</span>
+                 </div>
                   </div>
                 ))}
                 {expenses.length === 0 && <p className="p-6 text-xs text-slate-400 text-center">Henüz gider kaydı eklenmemiş.</p>}
