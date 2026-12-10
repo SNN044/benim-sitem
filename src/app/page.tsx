@@ -60,7 +60,6 @@ export default function CinarApartmaniPortal() {
   const [loading, setLoading] = useState(true);
   const [sessionUser, setSessionUser] = useState<any>(null);
   const [currentUser, setCurrentUser] = useState<Profile | null>(null);
-
   const [authMode, setAuthMode] = useState<"login" | "register" | "forgot">("login");
   const [isResettingPassword, setIsResettingPassword] = useState(false);
   const [newPassword, setNewPassword] = useState("");
@@ -70,7 +69,6 @@ export default function CinarApartmaniPortal() {
   const [phone, setPhone] = useState("");
   const [apartmentNo, setApartmentNo] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
-
   const [activeTab, setActiveTab] = useState("dashboard");
   const [selectedPeriod, setSelectedPeriod] = useState("2026-12");
   const [profiles, setProfiles] = useState<Profile[]>([]);
@@ -100,6 +98,15 @@ export default function CinarApartmaniPortal() {
   const [isEditingBank, setIsEditingBank] = useState(false);
   const [expFile, setExpFile] = useState<File | null>(null);
   const [editingExpense, setEditingExpense] = useState<any | null>(null);
+    const [chatOpen, setChatOpen] = useState(false);
+  const [chatInput, setChatInput] = useState("");
+  const [chatMessages, setChatMessages] = useState<{ sender: "bot" | "user"; text: string; actionLabel?: string; actionFn?: () => void }[]>([
+    {
+      sender: "bot",
+      text: "Merhaba! Ben Çınar Apartmanı Asistanı. Aidat durumunuz, IBAN bilgileri, dekont yükleme, ek masraflar veya arıza bildirimi hakkında bana soru sorabilirsiniz.",
+    },
+  ]);
+
   const [issueFile, setIssueFile] = useState<File | null>(null);
   const [ancFile, setAncFile] = useState<File | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
@@ -107,7 +114,6 @@ export default function CinarApartmaniPortal() {
   const [activeModal, setActiveModal] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: string } | null>(null);
-
   const [profPhone, setProfPhone] = useState("");
   const [profReqName, setProfReqName] = useState("");
   const [profReqApt, setProfReqApt] = useState("");
@@ -115,7 +121,6 @@ export default function CinarApartmaniPortal() {
   const [editName, setEditName] = useState("");
   const [editPhone, setEditPhone] = useState("");
   const [editApt, setEditApt] = useState("");
-
   const [expTitle, setExpTitle] = useState("");
   const [expCategory, setExpCategory] = useState("Tamirat & Bakım");
   const [expAmount, setExpAmount] = useState("");
@@ -128,6 +133,60 @@ export default function CinarApartmaniPortal() {
     setToast({ msg, type });
     setTimeout(() => setToast(null), 4000);
   };
+    function handleAskAssistant(customQuestion?: string) {
+    const qRaw = customQuestion ?? chatInput;
+    const q = qRaw.trim().toLowerCase();
+    if (!q) return;
+
+    const userMsg = { sender: "user" as const, text: qRaw.trim() };
+    let reply = "Bu konuda size yardımcı olabilmem için 'Aidat borcum', 'IBAN nedir', 'Dekont yükle', 'Kasa durumu', 'Ek masraf' veya 'Arıza bildir' şeklinde sorabilirsiniz.";
+    let actionLabel: string | undefined;
+    let actionFn: (() => void) | undefined;
+
+    const myUnpaidExtras = extraCharges.filter((c) => c.user_id === currentUser?.id && c.status !== "paid");
+    const periodLabel = PERIODS.find((p) => p.value === selectedPeriod)?.label || selectedPeriod;
+
+    if (q.includes("iban") || q.includes("banka") || q.includes("hesap") || q.includes("nereye")) {
+      reply = `Apartman resmi IBAN numarası: ${bankInfo.iban} (Alıcı: ${bankInfo.account_holder} - ${bankInfo.bank_name}). Tek tıkla kopyalamak için aşağıdaki butona basabilirsiniz.`;
+      actionLabel = "IBAN ve Banka Bilgilerini Aç";
+      actionFn = () => { setIsEditingBank(false); setActiveModal("bankInfo"); setChatOpen(false); };
+    } else if (q.includes("dekont") || q.includes("ödeme") || q.includes("nasıl öderim") || q.includes("peşin") || q.includes("çoklu")) {
+      reply = `Aylık aidat tutarı ₺${currentAidatAmount.toLocaleString("tr-TR")}'dir. Tek bir ay veya birden fazla gelecek ayı seçerek dekontunuzu (JPG/PNG/PDF, maks. 5 MB) hemen yükleyebilirsiniz.`;
+      actionLabel = "Dekont Yükleme Ekranını Aç";
+      actionFn = () => { setReceiptTargetApt(null); setActiveModal("receipt"); setChatOpen(false); };
+    } else if (q.includes("aidat") || q.includes("borc") || q.includes("borç") || q.includes("durum")) {
+      const durumMetni = myStatus === "paid" ? "Ödendi ✅" : myStatus === "review" ? "Dekont İnceleniyor ⏳" : `Ödenmedi (₺${currentAidatAmount.toLocaleString("tr-TR")} borç görünüyor) ❌`;
+      reply = `Daire ${currentUser?.apartment_no} için ${periodLabel} dönemi aidat durumunuz: ${durumMetni}. Ayrıca ${myUnpaidExtras.length} adet ödenmemiş ek masraf kaydınız bulunuyor.`;
+      if (myStatus !== "paid") {
+        actionLabel = "Hemen Dekont Yükle";
+        actionFn = () => { setReceiptTargetApt(null); setActiveModal("receipt"); setChatOpen(false); };
+      }
+    } else if (q.includes("ek masraf") || q.includes("demirbaş") || q.includes("kapı") || q.includes("tamir")) {
+      reply = `Adınıza tanımlı ödenmemiş ${myUnpaidExtras.length} adet ek masraf/demirbaş kaydı var. Detayları görmek ve dekont yüklemek için Ek Masraflar sekmesine geçebilirsiniz.`;
+      actionLabel = "Ek Masraflar Sekmesine Git";
+      actionFn = () => { setActiveTab("extra"); setChatOpen(false); };
+    } else if (q.includes("kasa") || q.includes("bakiye") || q.includes("gider") || q.includes("fatura") || q.includes("bütçe")) {
+      reply = `Güncel apartman kasa bakiyesi: ₺${kasaBakiye.toLocaleString("tr-TR")} (Toplam Tahsilat: ₺${totalIncome.toLocaleString("tr-TR")}, Toplam Gider: ₺${totalExpense.toLocaleString("tr-TR")}). Tüm gider faturalarını Finans & Kasa sekmesinden inceleyebilirsiniz.`;
+      actionLabel = "Finans & Kasa Sekmesine Git";
+      actionFn = () => { setActiveTab("finance"); setChatOpen(false); };
+    } else if (q.includes("arıza") || q.includes("bozuk") || q.includes("su") || q.includes("asansör") || q.includes("şikayet") || q.includes("talep")) {
+      reply = `Apartmanda şu an ${openIssuesCount} adet açık arıza kaydı bulunuyor. Yeni bir arıza veya talep bildirmek için fotoğraf ekleyerek kayıt oluşturabilirsiniz.`;
+      actionLabel = "Arıza Bildirim Formunu Aç";
+      actionFn = () => { setActiveModal("issue"); setChatOpen(false); };
+    } else if (q.includes("duyuru") || q.includes("toplantı") || q.includes("karar")) {
+      reply = `Apartman yönetiminin yayınladığı toplam ${announcements.length} adet duyuru ve toplantı kararı bulunuyor.`;
+      actionLabel = "Duyurular Sekmesine Git";
+      actionFn = () => { setActiveTab("announcements"); setChatOpen(false); };
+    } else if (q.includes("profil") || q.includes("telefon") || q.includes("şifre") || q.includes("isim")) {
+      reply = `Telefon numaranızı Profilim sekmesinden anında güncelleyebilir, isim veya daire değişikliği talebinizi yönetici onayına gönderebilirsiniz.`;
+      actionLabel = "Profilim Sekmesine Git";
+      actionFn = () => { setActiveTab("profile"); setChatOpen(false); };
+    }
+
+    setChatMessages((prev) => [...prev, userMsg, { sender: "bot", text: reply, actionLabel, actionFn }]);
+    if (!customQuestion) setChatInput("");
+  }
+
   function validateReceiptFile(file: File): boolean {
     const allowedTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "application/pdf"];
     if (!allowedTypes.includes(file.type)) {
@@ -2027,6 +2086,75 @@ export default function CinarApartmaniPortal() {
           )}
         </div>
       )}
+            {/* Ücretsiz Site İçi AI Asistan Baloncuğu */}
+      <div className="fixed bottom-20 md:bottom-6 right-4 z-40">
+        {chatOpen ? (
+          <div className="bg-white w-80 sm:w-96 rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col">
+            <div className="bg-gradient-to-r from-brand-700 to-sky-600 p-3.5 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center text-xs font-bold">🤖</span>
+                <div>
+                  <div className="text-xs font-bold">Çınar Asistan</div>
+                  <div className="text-[10px] text-sky-100">Site İçi Akıllı Yardımcı</div>
+                </div>
+              </div>
+              <button onClick={() => setChatOpen(false)} className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold">
+                ✕
+              </button>
+            </div>
+
+            <div className="p-3 h-64 overflow-y-auto space-y-2.5 bg-slate-50 text-xs">
+              {chatMessages.map((m, idx) => (
+                <div key={idx} className={`flex flex-col ${m.sender === "user" ? "items-end" : "items-start"}`}>
+                  <div className={`px-3 py-2 rounded-2xl max-w-[85%] leading-relaxed ${m.sender === "user" ? "bg-brand-600 text-white rounded-br-none" : "bg-white border border-slate-200 text-slate-800 rounded-bl-none shadow-sm"}`}>
+                    {m.text}
+                  </div>
+                  {m.actionLabel && m.actionFn && (
+                    <button onClick={m.actionFn} className="mt-1.5 bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold px-3 py-1.5 rounded-xl shadow-sm transition">
+                      {m.actionLabel} →
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <div className="px-2.5 py-1.5 bg-white border-t border-slate-100 flex gap-1 overflow-x-auto">
+              {["Aidat borcum", "IBAN nedir", "Kasa durumu", "Arıza bildir"].map((chip) => (
+                <button key={chip} onClick={() => handleAskAssistant(chip)} className="text-[10px] font-bold bg-slate-100 hover:bg-sky-50 text-slate-700 hover:text-sky-700 px-2 py-1 rounded-lg shrink-0 transition">
+                  {chip}
+                </button>
+              ))}
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleAskAssistant();
+              }}
+              className="p-2 bg-white border-t border-slate-200 flex gap-1.5"
+            >
+              <input
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder="Sorunuzu yazın..."
+                className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              <button type="submit" className="bg-brand-600 hover:bg-brand-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold">
+                Gönder
+              </button>
+            </form>
+          </div>
+        ) : (
+          <button
+            onClick={() => setChatOpen(true)}
+            className="bg-gradient-to-r from-brand-700 to-sky-600 hover:from-brand-800 hover:to-sky-700 text-white px-4 py-3 rounded-full shadow-xl flex items-center gap-2 text-xs font-bold transition"
+          >
+            <span className="text-base">🤖</span>
+            <span>Çınar Asistan</span>
+          </button>
+        )}
+      </div>
+
     </div>
   );
 }
