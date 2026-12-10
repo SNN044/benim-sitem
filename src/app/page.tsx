@@ -106,6 +106,10 @@ export default function CinarApartmaniPortal() {
       text: "Merhaba! Ben Çınar Apartmanı Asistanı. Aidat durumunuz, IBAN bilgileri, dekont yükleme, ek masraflar veya arıza bildirimi hakkında bana soru sorabilirsiniz.",
     },
   ]);
+  const [oldPassword, setOldPassword] = useState("");
+  const [changeNewPass, setChangeNewPass] = useState("");
+  const [changeConfirmPass, setChangeConfirmPass] = useState("");
+  const [passChanging, setPassChanging] = useState(false);
 
   const [issueFile, setIssueFile] = useState<File | null>(null);
   const [ancFile, setAncFile] = useState<File | null>(null);
@@ -313,6 +317,55 @@ export default function CinarApartmaniPortal() {
     if (error) showToast("Şifre güncellenemedi: " + error.message, "warning");
     else { showToast("Şifreniz güncellendi! Giriş yapabilirsiniz.", "success"); setIsResettingPassword(false); setNewPassword(""); }
     setAuthLoading(false);
+  }
+  async function handleChangePasswordInProfile(e: React.FormEvent) {
+    e.preventDefault();
+    if (!currentUser) return;
+
+    if (changeNewPass.length < 6) {
+      showToast("Yeni parolanız en az 6 karakter olmalıdır.", "warning");
+      return;
+    }
+
+    if (changeNewPass !== changeConfirmPass) {
+      showToast("Yeni parolalar birbiriyle uyuşmuyor! Lütfen kontrol edin.", "warning");
+      return;
+    }
+
+    if (oldPassword === changeNewPass) {
+      showToast("Yeni parolanız eski parolanızla aynı olamaz.", "warning");
+      return;
+    }
+
+    setPassChanging(true);
+
+    // 1. Önce eski parolayı doğrulayalım
+    const { error: verifyError } = await supabase.auth.signInWithPassword({
+      email: currentUser.email,
+      password: oldPassword,
+    });
+
+    if (verifyError) {
+      showToast("Mevcut (eski) parolanızı hatalı girdiniz!", "warning");
+      setPassChanging(false);
+      return;
+    }
+
+    // 2. Eski parola doğruysa yeni parolayı kaydedelim
+    const { error: updateError } = await supabase.auth.updateUser({
+      password: changeNewPass,
+    });
+
+    setPassChanging(false);
+
+    if (updateError) {
+      showToast("Parola güncellenemedi: " + updateError.message, "warning");
+    } else {
+      showToast("Parolanız başarıyla güncellendi!", "success");
+      setOldPassword("");
+      setChangeNewPass("");
+      setChangeConfirmPass("");
+    }
   }
 
   async function handleAuth(e: React.FormEvent) {
@@ -1728,6 +1781,59 @@ export default function CinarApartmaniPortal() {
                 <button type="submit" className="bg-brand-600 hover:bg-brand-700 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-sm">Değişiklik Talebini Onaya Gönder</button>
               </form>
             </div>
+                        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+              <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
+                <i className="fa-solid fa-key text-brand-600"></i>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">Parola Değiştir</h3>
+              </div>
+              <form onSubmit={handleChangePasswordInProfile} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Mevcut (Eski) Parolanız</label>
+                  <input
+                    type="password"
+                    required
+                    value={oldPassword}
+                    onChange={(e) => setOldPassword(e.target.value)}
+                    placeholder="Şu anki parolanızı girin"
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-brand-500 outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Yeni Parola (En az 6 karakter)</label>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={changeNewPass}
+                      onChange={(e) => setChangeNewPass(e.target.value)}
+                      placeholder="Yeni parolanız"
+                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-brand-500 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Yeni Parola (Tekrar Onay)</label>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={changeConfirmPass}
+                      onChange={(e) => setChangeConfirmPass(e.target.value)}
+                      placeholder="Yeni parolanızı tekrar girin"
+                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-brand-500 outline-none"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={passChanging}
+                  className="bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 rounded-xl text-xs font-bold shadow-sm transition"
+                >
+                  {passChanging ? "Parola Doğrulanıyor..." : "Parolayı Güncelle"}
+                </button>
+              </form>
+            </div>
+
           </div>
         )}
       </main>
