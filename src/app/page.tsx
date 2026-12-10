@@ -99,6 +99,7 @@ export default function CinarApartmaniPortal() {
   });
   const [isEditingBank, setIsEditingBank] = useState(false);
   const [expFile, setExpFile] = useState<File | null>(null);
+  const [editingExpense, setEditingExpense] = useState<any | null>(null);
   const [issueFile, setIssueFile] = useState<File | null>(null);
   const [ancFile, setAncFile] = useState<File | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
@@ -150,6 +151,20 @@ export default function CinarApartmaniPortal() {
       .replace(/ö/g, "o").replace(/Ö/g, "O")
       .replace(/ç/g, "c").replace(/Ç/g, "C")
       .replace(/[^a-zA-Z0-9_-]/g, "_");
+  }
+  async function uploadGeneralAttachment(folder: string, file: File | null): Promise<string | null> {
+    if (!file) return null;
+    if (!validateReceiptFile(file)) return null;
+    const ext = file.name.split(".").pop();
+    const safeName = sanitizeFileName(file.name.replace(`.${ext}`, ""));
+    const path = `${folder}/${safeName}_${Date.now()}.${ext}`;
+    const { error } = await supabase.storage.from("dekontlar").upload(path, file);
+    if (error) {
+      showToast("Dosya yükleme hatası: " + error.message, "warning");
+      return null;
+    }
+    const { data } = supabase.storage.from("dekontlar").getPublicUrl(path);
+    return data.publicUrl;
   }
 
   useEffect(() => {
@@ -619,10 +634,59 @@ export default function CinarApartmaniPortal() {
     }
   }
 
-  async function handleAddExpense(e: React.FormEvent) {
+  async function handleSaveExpense(e: React.FormEvent) {
     e.preventDefault();
-    const { error } = await supabase.from("expenses").insert([{ title: expTitle, category: expCategory, amount: parseFloat(expAmount), expense_date: new Date().toLocaleDateString("tr-TR") }]);
-    if (!error) { showToast("Gider kasaya işlendi.", "success"); setExpTitle(""); setExpAmount(""); setActiveModal(null); fetchAllData(); }
+    setUploading(true);
+    let attachmentUrl = editingExpense ? editingExpense.receipt_url : null;
+    if (expFile) {
+      const uploaded = await uploadGeneralAttachment("Gider_Faturalari", expFile);
+      if (uploaded) attachmentUrl = uploaded;
+    }
+
+    if (editingExpense) {
+      const { error } = await supabase
+        .from("expenses")
+        .update({ title: expTitle, category: expCategory, amount: parseFloat(expAmount), receipt_url: attachmentUrl })
+        .eq("id", editingExpense.id);
+      setUploading(false);
+      if (!error) {
+        showToast("Gider kaydı güncellendi!", "success");
+        setEditingExpense(null); setExpTitle(""); setExpAmount(""); setExpFile(null); setActiveModal(null);
+        fetchAllData();
+      } else {
+        showToast("Güncelleme hatası: " + error.message, "warning");
+      }
+    } else {
+      const { error } = await supabase.from("expenses").insert([
+        { title: expTitle, category: expCategory, amount: parseFloat(expAmount), expense_date: new Date().toLocaleDateString("tr-TR"), receipt_url: attachmentUrl },
+      ]);
+      setUploading(false);
+      if (!error) {
+        showToast("Gider kasaya işlendi!", "success");
+        setExpTitle(""); setExpAmount(""); setExpFile(null); setActiveModal(null);
+        fetchAllData();
+      } else {
+        showToast("Kayıt hatası: " + error.message, "warning");
+      }
+    }
+  }
+
+  async function deleteExpense(exp: any) {
+    if (!confirm(`"${exp.title}" gider kaydını kasadan silmek istediğinize emin misiniz?`)) return;
+    const { error } = await supabase.from("expenses").delete().eq("id", exp.id);
+    if (!error) {
+      showToast("Gider kaydı silindi.", "warning");
+      fetchAllData();
+    }
+  }
+
+  function openEditExpenseModal(exp: any) {
+    setEditingExpense(exp);
+    setExpTitle(exp.title);
+    setExpCategory(exp.category);
+    setExpAmount(exp.amount.toString());
+    setExpFile(null);
+    setActiveModal("expense");
   }
 
   async function handleAddIssue(e: React.FormEvent) {
@@ -987,7 +1051,7 @@ export default function CinarApartmaniPortal() {
                     <button onClick={() => setActiveTab("apartments")} className="bg-brand-600 hover:bg-brand-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm">
                       <i className="fa-solid fa-door-closed"></i> Daire & Aidat Yönetimi
                     </button>
-                    <button onClick={() => setActiveModal("expense")} className="bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm">
+                    <button onClick={() => { setEditingExpense(null); setExpTitle(""); setExpAmount(""); setExpFile(null); setActiveModal("expense"); }} className="bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm">
                       <i className="fa-solid fa-receipt"></i> + Gider / Fatura Ekle
                     </button>
                     <button onClick={() => setActiveModal("announcement")} className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm">
@@ -1423,7 +1487,8 @@ export default function CinarApartmaniPortal() {
                 <p className="text-xs text-slate-500">Tüm harcamalar belge ve faturalarıyla kayıt altındadır.</p>
               </div>
               {isAdmin && (
-                <button onClick={() => setActiveModal("expense")} className="bg-brand-600 hover:bg-brand-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm">
+                <button onClick={() => { setEditingExpense(null); setExpTitle(""); setExpAmount(""); setExpFile(null); setActiveModal("expense"); }}
+                     className="bg-brand-600 hover:bg-brand-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm">
                   <i className="fa-solid fa-plus"></i> Yeni Gider / Fatura Ekle
                 </button>
               )}
@@ -1450,19 +1515,35 @@ export default function CinarApartmaniPortal() {
                       </div>
                     </div>
                     
-                 <div className="flex items-center gap-2 shrink-0">
-                   {exp.receipt_url && (
-                     <a
-                       href={exp.receipt_url}
-                       target="_blank"
-                       rel="noreferrer"
-                       className="text-[11px] font-bold text-brand-700 bg-brand-50 border border-brand-200 px-2.5 py-1.5 rounded-lg hover:bg-brand-100 transition"
-                     >
-                       📄 Fatura / Fiş
-                     </a>
-                   )}
-                   <span className="text-sm font-black text-rose-600">-₺{Number(exp.amount).toLocaleString("tr-TR")}</span>
-                 </div>
+                    <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                      {exp.receipt_url && (
+                        <a
+                          href={exp.receipt_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[11px] font-bold text-brand-700 bg-brand-50 border border-brand-200 px-2.5 py-1.5 rounded-lg hover:bg-brand-100 transition"
+                        >
+                          📄 Fatura / Fiş
+                        </a>
+                      )}
+                      <span className="text-sm font-black text-rose-600">-₺{Number(exp.amount).toLocaleString("tr-TR")}</span>
+                      {isAdmin && (
+                        <div className="flex items-center gap-1 ml-1">
+                          <button
+                            onClick={() => openEditExpenseModal(exp)}
+                            className="text-[11px] font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 px-2 py-1 rounded-lg transition"
+                          >
+                            Düzenle
+                          </button>
+                          <button
+                            onClick={() => deleteExpense(exp)}
+                            className="text-[11px] font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2 py-1 rounded-lg transition"
+                          >
+                            Sil
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 ))}
                 {expenses.length === 0 && <p className="p-6 text-xs text-slate-400 text-center">Henüz gider kaydı eklenmemiş.</p>}
@@ -1867,10 +1948,14 @@ export default function CinarApartmaniPortal() {
             </form>
           )}
           {activeModal === "expense" && (
-            <form onSubmit={handleAddExpense} className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-md border border-slate-200 space-y-3">
+            <form onSubmit={handleSaveExpense} className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-md border border-slate-200 space-y-3">
               <div className="flex justify-between items-center pb-3 border-b border-slate-100">
-                <h3 className="font-bold text-slate-900 text-base">Yeni Gider / Fatura Ekle</h3>
-                <button type="button" onClick={() => setActiveModal(null)} className="text-slate-400 hover:text-slate-600"><i className="fa-solid fa-xmark text-lg"></i></button>
+                <h3 className="font-bold text-slate-900 text-base">
+                  {editingExpense ? "Gider Kaydını Düzenle" : "Yeni Gider / Fatura Ekle"}
+                </h3>
+                <button type="button" onClick={() => { setActiveModal(null); setEditingExpense(null); }} className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-600 font-bold">
+                  ✕
+                </button>
               </div>
               <input required value={expTitle} onChange={(e) => setExpTitle(e.target.value)} placeholder="Örn: Asansör Periyodik Bakım" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs" />
               <div className="grid grid-cols-2 gap-2">
@@ -1883,14 +1968,15 @@ export default function CinarApartmaniPortal() {
                 </select>
                 <input required type="number" value={expAmount} onChange={(e) => setExpAmount(e.target.value)} placeholder="Tutar (TL)" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs" />
               </div>
-                            <div>
+              <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Fatura / Fiş Fotoğrafı veya PDF (İsteğe Bağlı)</label>
                 <input type="file" accept="image/*,.pdf" onChange={(e) => setExpFile(e.target.files?.[0] || null)} className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-600" />
               </div>
-
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setActiveModal(null)} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">İptal</button>
-                <button type="submit" className="bg-slate-900 hover:bg-slate-800 text-white px-5 py-2 rounded-xl text-xs font-bold shadow-md">Kasaya İşle</button>
+                <button type="button" onClick={() => { setActiveModal(null); setEditingExpense(null); }} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">İptal</button>
+                <button disabled={uploading} type="submit" className="bg-slate-900 hover:bg-slate-800 text-white px-5 py-2 rounded-xl text-xs font-bold shadow-md">
+                  {uploading ? "Kaydediliyor..." : editingExpense ? "Değişiklikleri Kaydet" : "Kasaya İşle"}
+                </button>
               </div>
             </form>
           )}
